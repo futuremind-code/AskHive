@@ -4,13 +4,15 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from app.llm import LLMError, generate
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
 
 app = FastAPI(
     title="Ask Hive",
-    version="0.0.1",
+    version="0.0.2",
 )
 
 
@@ -23,7 +25,7 @@ def health():
     return {
         "status": "ok",
         "service": "ask-hive",
-        "version": "0.0.1",
+        "version": "0.0.2",
     }
 
 
@@ -37,13 +39,30 @@ def chat(request: ChatRequest):
             "answer": "Please enter a question.",
         }
 
+    try:
+        answer = generate(message)
+
+    except LLMError:
+        return {
+            "status": "error",
+            "answer": (
+                "Ask Hive's local AI is temporarily unavailable. "
+                "Please try again shortly."
+            ),
+        }
+
+    except Exception:
+        return {
+            "status": "error",
+            "answer": (
+                "Ask Hive encountered an unexpected error. "
+                "Please try again shortly."
+            ),
+        }
+
     return {
         "status": "ok",
-        "answer": (
-            f'I received your question:\n\n'
-            f'"{message}"\n\n'
-            f'AI connection: not enabled yet.'
-        ),
+        "answer": answer,
     }
 
 
