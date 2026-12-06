@@ -7,6 +7,11 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from app.abuse_protection import protect_chat_requests
+from app.corpus_analyzer import (
+    CorpusAnalyzerError,
+    analyze_account_corpus,
+)
 from app.hive import (
     HiveAccountNotFound,
     HiveError,
@@ -20,10 +25,14 @@ from app.post_search import search_account_posts
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
 
+# A Hive account may contain internal periods, but the final character
+# captured from natural language must be alphanumeric. This prevents a
+# sentence-ending period from becoming part of the username.
 USERNAME = r"[a-z](?:[a-z0-9.-]{1,62}[a-z0-9])?"
 
 SESSION_TTL_SECONDS = 60 * 60
 MAX_SESSIONS = 1000
+MAX_CORPUS_POSTS = 200
 
 ACCOUNT_PATTERNS = (
     re.compile(
@@ -59,13 +68,32 @@ FOLLOWUP_REFERENCE_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+CORPUS_ANALYSIS_PATTERN = re.compile(
+    r"\b("
+    r"analy[sz]e|analysis|personality|patterns?|themes?|"
+    r"recurring|writing style|posting history|corpus|"
+    r"last\s+\d+\s+posts?|\d+\s+posts?"
+    r")\b",
+    re.IGNORECASE,
+)
+
+POST_COUNT_PATTERN = re.compile(
+    r"\b(\d{1,3})\s+posts?\b",
+    re.IGNORECASE,
+)
+
 _sessions = {}
 _sessions_lock = threading.Lock()
 
 app = FastAPI(
     title="Ask Hive",
-    version="0.0.4",
+    version="0.0.5",
 )
+
+
+@app.middleware("http")
+async def abuse_protection_middleware(request, call_next):
+    return await protect_chat_requests(request, call_next)
 
 
 class ChatRequest(BaseModel):
@@ -86,6 +114,22 @@ def detect_account_username(message):
             return match.group(1).lower()
 
     return None
+
+
+def detect_corpus_limit(message):
+    match = POST_COUNT_PATTERN.search(message)
+
+    if not match:
+        return MAX_CORPUS_POSTS
+
+    return max(1, min(int(match.group(1)), MAX_CORPUS_POSTS))
+
+
+def is_corpus_analysis_request(message, username):
+    if not username:
+        return False
+
+    return bool(CORPUS_ANALYSIS_PATTERN.search(message))
 
 
 def _prune_sessions(now):
@@ -120,14 +164,12 @@ def get_session_account(session_id):
 
     with _sessions_lock:
         _prune_sessions(now)
-
         state = _sessions.get(session_id)
 
         if not state:
             return None
 
         state["updated_at"] = now
-
         return state.get("current_account")
 
 
@@ -139,7 +181,6 @@ def set_session_account(session_id, username):
 
     with _sessions_lock:
         _prune_sessions(now)
-
         _sessions[session_id] = {
             "current_account": username,
             "updated_at": now,
@@ -150,21 +191,13 @@ def is_account_post_followup(message, current_account):
     if not current_account:
         return False
 
-    has_post_language = bool(
+    return bool(
         POST_SEARCH_PATTERN.search(message)
+        and FOLLOWUP_REFERENCE_PATTERN.search(message)
     )
 
-    has_followup_reference = bool(
-        FOLLOWUP_REFERENCE_PATTERN.search(message)
-    )
 
-    return has_post_language and has_followup_reference
-
-
-def build_post_search_evidence(
-    username,
-    message,
-):
+def build_post_search_evidence(username, message):
     result = search_account_posts(
         username,
         message,
@@ -189,7 +222,9 @@ def health():
     return {
         "status": "ok",
         "service": "ask-hive",
-        "version": "0.0.4",
+        "version": "0.0.5",
+        "corpus_analysis": True,
+        "max_corpus_posts": MAX_CORPUS_POSTS,
     }
 
 
@@ -206,23 +241,67 @@ def chat(request: ChatRequest):
 
     explicit_username = detect_account_username(message)
     current_account = get_session_account(session_id)
+    username = explicit_username or current_account
 
-    username = explicit_username
+    if explicit_username:
+        set_session_account(session_id, explicit_username)
+
+    # Corpus analysis must be checked before the ordinary explicit-account
+    # summary route, otherwise requests mentioning @account are reduced to
+    # the five-post summary evidence packet.
+    if is_corpus_analysis_request(message, username):
+        limit = detect_corpus_limit(message)
+
+        try:
+            result = analyze_account_corpus(
+                username,
+                message,
+                limit=limit,
+                batch_size=20,
+            )
+        except HiveUnavailable:
+            return {
+                "status": "error",
+                "grounded": False,
+                "account": username,
+                "retrieval_type": "corpus_analysis",
+                "answer": (
+                    "Ask Hive could not reach the Hive blockchain "
+                    "right now. Please try again shortly."
+                ),
+            }
+        except (HiveError, CorpusAnalyzerError, ValueError):
+            return {
+                "status": "error",
+                "grounded": False,
+                "account": username,
+                "retrieval_type": "corpus_analysis",
+                "answer": (
+                    "Ask Hive could not complete that post-history "
+                    "analysis right now."
+                ),
+            }
+
+        return {
+            "status": "ok",
+            "grounded": True,
+            "account": username,
+            "retrieval_type": "corpus_analysis",
+            "requested_posts": result["requested_posts"],
+            "retrieved_posts": result["retrieved_posts"],
+            "batch_count": result["batch_count"],
+            "oldest_post_date": result["oldest_post_date"],
+            "newest_post_date": result["newest_post_date"],
+            "answer": result["answer"],
+        }
+
     evidence = None
     retrieval_type = None
 
     if explicit_username:
-        set_session_account(
-            session_id,
-            explicit_username,
-        )
-
         try:
-            evidence = build_account_evidence(
-                explicit_username
-            )
+            evidence = build_account_evidence(explicit_username)
             retrieval_type = "account_summary"
-
         except HiveAccountNotFound:
             return {
                 "status": "ok",
@@ -233,7 +312,6 @@ def chat(request: ChatRequest):
                     f"@{explicit_username}."
                 ),
             }
-
         except HiveUnavailable:
             return {
                 "status": "error",
@@ -243,29 +321,19 @@ def chat(request: ChatRequest):
                     "right now. Please try again shortly."
                 ),
             }
-
         except (HiveError, ValueError):
             return {
                 "status": "error",
                 "grounded": False,
-                "answer": (
-                    "Ask Hive could not retrieve that Hive account."
-                ),
+                "answer": "Ask Hive could not retrieve that Hive account.",
             }
 
-    elif is_account_post_followup(
-        message,
-        current_account,
-    ):
+    elif is_account_post_followup(message, current_account):
         username = current_account
 
         try:
-            evidence = build_post_search_evidence(
-                username,
-                message,
-            )
+            evidence = build_post_search_evidence(username, message)
             retrieval_type = "account_post_search"
-
         except ValueError:
             return {
                 "status": "ok",
@@ -273,11 +341,9 @@ def chat(request: ChatRequest):
                 "account": username,
                 "answer": (
                     "I know which Hive account you mean, but I "
-                    "could not identify a specific post topic to "
-                    "search for."
+                    "could not identify a specific post topic to search for."
                 ),
             }
-
         except HiveUnavailable:
             return {
                 "status": "error",
@@ -287,23 +353,17 @@ def chat(request: ChatRequest):
                     "right now. Please try again shortly."
                 ),
             }
-
         except HiveError:
             return {
                 "status": "error",
                 "grounded": False,
                 "answer": (
-                    "Ask Hive could not search that account's "
-                    "posts right now."
+                    "Ask Hive could not search that account's posts right now."
                 ),
             }
 
     try:
-        answer = generate(
-            message,
-            evidence=evidence,
-        )
-
+        answer = generate(message, evidence=evidence)
     except LLMError:
         return {
             "status": "error",
@@ -312,7 +372,6 @@ def chat(request: ChatRequest):
                 "Please try again shortly."
             ),
         }
-
     except Exception:
         return {
             "status": "error",
