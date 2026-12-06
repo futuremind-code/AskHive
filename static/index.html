@@ -817,6 +817,43 @@
     const conversation = document.getElementById("conversation");
 
     const TYPE_DELAY_MS = 14;
+    const SESSION_STORAGE_KEY = "askhive_session_id";
+
+    function createSessionId() {
+      if (
+        window.crypto &&
+        typeof window.crypto.randomUUID === "function"
+      ) {
+        return window.crypto.randomUUID().replaceAll("-", "");
+      }
+
+      const randomPart = Math.random()
+        .toString(36)
+        .slice(2);
+
+      const timePart = Date.now().toString(36);
+
+      return `${timePart}_${randomPart}`;
+    }
+
+    function getSessionId() {
+      let sessionId = localStorage.getItem(
+        SESSION_STORAGE_KEY
+      );
+
+      if (!sessionId) {
+        sessionId = createSessionId();
+
+        localStorage.setItem(
+          SESSION_STORAGE_KEY,
+          sessionId
+        );
+      }
+
+      return sessionId;
+    }
+
+    const sessionId = getSessionId();
 
     function resizeInput() {
       question.style.height = "auto";
@@ -922,7 +959,8 @@
           },
 
           body: JSON.stringify({
-            message: message
+            message: message,
+            session_id: sessionId
           })
         });
 

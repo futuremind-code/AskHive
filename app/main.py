@@ -1,4 +1,6 @@
 import re
+import threading
+import time
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -12,12 +14,16 @@ from app.hive import (
     build_account_evidence,
 )
 from app.llm import LLMError, generate
+from app.post_search import search_account_posts
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
 
-USERNAME = r"[a-z][a-z0-9.-]{2,63}"
+USERNAME = r"[a-z](?:[a-z0-9.-]{1,62}[a-z0-9])?"
+
+SESSION_TTL_SECONDS = 60 * 60
+MAX_SESSIONS = 1000
 
 ACCOUNT_PATTERNS = (
     re.compile(
@@ -36,14 +42,40 @@ ACCOUNT_PATTERNS = (
     ),
 )
 
+POST_SEARCH_PATTERN = re.compile(
+    r"\b("
+    r"post|posts|posted|write|writes|writing|"
+    r"wrote|written|poem|poems|poetry|"
+    r"article|articles|blog|blogs"
+    r")\b",
+    re.IGNORECASE,
+)
+
+FOLLOWUP_REFERENCE_PATTERN = re.compile(
+    r"\b("
+    r"he|his|him|she|her|hers|they|their|them|"
+    r"that account|the account|this account"
+    r")\b",
+    re.IGNORECASE,
+)
+
+_sessions = {}
+_sessions_lock = threading.Lock()
+
 app = FastAPI(
     title="Ask Hive",
-    version="0.0.3",
+    version="0.0.4",
 )
 
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
+    session_id: str | None = Field(
+        default=None,
+        min_length=16,
+        max_length=128,
+        pattern=r"^[a-zA-Z0-9_-]+$",
+    )
 
 
 def detect_account_username(message):
@@ -56,18 +88,115 @@ def detect_account_username(message):
     return None
 
 
+def _prune_sessions(now):
+    expired = [
+        session_id
+        for session_id, state in _sessions.items()
+        if now - state["updated_at"] > SESSION_TTL_SECONDS
+    ]
+
+    for session_id in expired:
+        _sessions.pop(session_id, None)
+
+    if len(_sessions) <= MAX_SESSIONS:
+        return
+
+    oldest = sorted(
+        _sessions.items(),
+        key=lambda item: item[1]["updated_at"],
+    )
+
+    excess = len(_sessions) - MAX_SESSIONS
+
+    for session_id, _ in oldest[:excess]:
+        _sessions.pop(session_id, None)
+
+
+def get_session_account(session_id):
+    if not session_id:
+        return None
+
+    now = time.time()
+
+    with _sessions_lock:
+        _prune_sessions(now)
+
+        state = _sessions.get(session_id)
+
+        if not state:
+            return None
+
+        state["updated_at"] = now
+
+        return state.get("current_account")
+
+
+def set_session_account(session_id, username):
+    if not session_id:
+        return
+
+    now = time.time()
+
+    with _sessions_lock:
+        _prune_sessions(now)
+
+        _sessions[session_id] = {
+            "current_account": username,
+            "updated_at": now,
+        }
+
+
+def is_account_post_followup(message, current_account):
+    if not current_account:
+        return False
+
+    has_post_language = bool(
+        POST_SEARCH_PATTERN.search(message)
+    )
+
+    has_followup_reference = bool(
+        FOLLOWUP_REFERENCE_PATTERN.search(message)
+    )
+
+    return has_post_language and has_followup_reference
+
+
+def build_post_search_evidence(
+    username,
+    message,
+):
+    result = search_account_posts(
+        username,
+        message,
+        max_scan=200,
+        max_results=5,
+    )
+
+    return {
+        "source": "Hive blockchain public API",
+        "retrieval_type": "account_post_search",
+        "account": username,
+        "search_query": message,
+        "search_terms": result["terms"],
+        "posts_scanned": result["posts_scanned"],
+        "matches_found": result["matches_found"],
+        "matching_posts": result["matches"],
+    }
+
+
 @app.get("/health")
 def health():
     return {
         "status": "ok",
         "service": "ask-hive",
-        "version": "0.0.3",
+        "version": "0.0.4",
     }
 
 
 @app.post("/api/chat")
 def chat(request: ChatRequest):
     message = request.message.strip()
+    session_id = request.session_id
 
     if not message:
         return {
@@ -75,21 +204,33 @@ def chat(request: ChatRequest):
             "answer": "Please enter a question.",
         }
 
-    username = detect_account_username(message)
-    evidence = None
+    explicit_username = detect_account_username(message)
+    current_account = get_session_account(session_id)
 
-    if username:
+    username = explicit_username
+    evidence = None
+    retrieval_type = None
+
+    if explicit_username:
+        set_session_account(
+            session_id,
+            explicit_username,
+        )
+
         try:
-            evidence = build_account_evidence(username)
+            evidence = build_account_evidence(
+                explicit_username
+            )
+            retrieval_type = "account_summary"
 
         except HiveAccountNotFound:
             return {
                 "status": "ok",
                 "grounded": True,
-                "account": username,
+                "account": explicit_username,
                 "answer": (
                     f"I could not find a Hive account named "
-                    f"@{username}."
+                    f"@{explicit_username}."
                 ),
             }
 
@@ -109,6 +250,51 @@ def chat(request: ChatRequest):
                 "grounded": False,
                 "answer": (
                     "Ask Hive could not retrieve that Hive account."
+                ),
+            }
+
+    elif is_account_post_followup(
+        message,
+        current_account,
+    ):
+        username = current_account
+
+        try:
+            evidence = build_post_search_evidence(
+                username,
+                message,
+            )
+            retrieval_type = "account_post_search"
+
+        except ValueError:
+            return {
+                "status": "ok",
+                "grounded": True,
+                "account": username,
+                "answer": (
+                    "I know which Hive account you mean, but I "
+                    "could not identify a specific post topic to "
+                    "search for."
+                ),
+            }
+
+        except HiveUnavailable:
+            return {
+                "status": "error",
+                "grounded": False,
+                "answer": (
+                    "Ask Hive could not reach the Hive blockchain "
+                    "right now. Please try again shortly."
+                ),
+            }
+
+        except HiveError:
+            return {
+                "status": "error",
+                "grounded": False,
+                "answer": (
+                    "Ask Hive could not search that account's "
+                    "posts right now."
                 ),
             }
 
@@ -140,6 +326,7 @@ def chat(request: ChatRequest):
         "status": "ok",
         "grounded": evidence is not None,
         "account": username,
+        "retrieval_type": retrieval_type,
         "answer": answer,
     }
 

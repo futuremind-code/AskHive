@@ -56,8 +56,36 @@ STOP_WORDS = {
     "with",
 }
 
+def _extract_topic(query):
+    text = query.strip().lower()
 
+    patterns = (
+        r"\bregarding\s+([a-z0-9'-]+)",
+        r"\babout\s+([a-z0-9'-]+)",
+        r"\bon\s+([a-z0-9'-]+)",
+    )
+
+    for pattern in patterns:
+        match = re.search(pattern, text)
+
+        if not match:
+            continue
+
+        topic = match.group(1).strip()
+
+        if (
+            len(topic) >= 3
+            and topic not in STOP_WORDS
+        ):
+            return topic
+
+    return None
 def _query_terms(query):
+    topic = _extract_topic(query)
+
+    if topic:
+        return [topic]
+
     words = re.findall(
         r"[a-z0-9][a-z0-9'-]*",
         query.lower(),
