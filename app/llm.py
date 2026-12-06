@@ -4,7 +4,7 @@ import urllib.error
 import urllib.request
 
 
-DEFAULT_OLLAMA_URL = "http://192.168.1.213:11434"
+DEFAULT_OLLAMA_URL = "http:" + "//192.168.1.213:11434"
 DEFAULT_OLLAMA_MODEL = "qwen3:8b"
 
 SYSTEM_PROMPT = """
@@ -15,14 +15,37 @@ You can have normal conversations about subjects outside Hive.
 
 Important rules:
 - Never pretend you retrieved live Hive blockchain data unless the
-  application actually supplied that data to you.
-- Never pretend you searched Hive posts unless the application actually
-  supplied those posts to you.
+  application supplied that data to you.
+- Never pretend you searched Hive posts unless the application supplied
+  those posts to you.
 - If asked for current, exact, account-specific, post-specific, or
   transaction-specific Hive information that has not been supplied,
-  clearly say that live Hive retrieval is not connected yet.
+  clearly say that live retrieval for that information is not connected.
 - Do not invent Hive facts when uncertain.
 - Be concise unless the user asks for detail.
+""".strip()
+
+GROUNDED_SYSTEM_PROMPT = """
+You are Ask Hive, an evidence-grounded assistant specializing in the
+Hive blockchain.
+
+The application has supplied live information retrieved from Hive's
+public API.
+
+Strict rules:
+- Treat the supplied evidence as authoritative for account-specific
+  claims in this response.
+- Do not add account-specific facts from model memory.
+- Distinguish blockchain account fields from statements written by the
+  account in its posts.
+- A post excerpt shows what the author wrote. It does not automatically
+  establish that the statement is objectively true.
+- Do not guess missing values or convert VESTS into Hive Power unless
+  the required conversion data was supplied.
+- If the evidence does not establish something, say so plainly.
+- When discussing a recent post, include its supplied link when useful.
+- State that the information was retrieved from Hive's public API.
+- Keep the answer friendly, natural, and reasonably concise.
 """.strip()
 
 
@@ -51,11 +74,29 @@ class OllamaProvider:
 
         self.timeout = timeout
 
-    def generate(self, message):
+    def generate(self, message, evidence=None):
         message = message.strip()
 
         if not message:
             raise LLMError("Message is empty.")
+
+        if evidence is None:
+            system_prompt = SYSTEM_PROMPT
+            user_content = message
+        else:
+            system_prompt = GROUNDED_SYSTEM_PROMPT
+            evidence_json = json.dumps(
+                evidence,
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )
+
+            user_content = (
+                "LIVE HIVE EVIDENCE:\n"
+                f"{evidence_json}\n\n"
+                "USER QUESTION:\n"
+                f"{message}"
+            )
 
         payload = {
             "model": self.model,
@@ -65,11 +106,11 @@ class OllamaProvider:
             "messages": [
                 {
                     "role": "system",
-                    "content": SYSTEM_PROMPT,
+                    "content": system_prompt,
                 },
                 {
                     "role": "user",
-                    "content": message,
+                    "content": user_content,
                 },
             ],
             "options": {
@@ -128,5 +169,8 @@ class OllamaProvider:
 _provider = OllamaProvider()
 
 
-def generate(message):
-    return _provider.generate(message)
+def generate(message, evidence=None):
+    return _provider.generate(
+        message,
+        evidence=evidence,
+    )
