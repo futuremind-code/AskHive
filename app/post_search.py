@@ -1,0 +1,282 @@
+import json
+import re
+
+from app.hive import (
+    HiveError,
+    _clean_post,
+    _normalize_username,
+    rpc_call,
+)
+
+
+DEFAULT_PAGE_SIZE = 20
+DEFAULT_MAX_SCAN = 200
+DEFAULT_MAX_RESULTS = 5
+
+STOP_WORDS = {
+    "a",
+    "about",
+    "account",
+    "an",
+    "and",
+    "are",
+    "by",
+    "do",
+    "does",
+    "for",
+    "from",
+    "has",
+    "have",
+    "he",
+    "her",
+    "his",
+    "i",
+    "in",
+    "is",
+    "it",
+    "made",
+    "me",
+    "of",
+    "on",
+    "or",
+    "post",
+    "posts",
+    "regarding",
+    "say",
+    "she",
+    "tell",
+    "that",
+    "the",
+    "their",
+    "them",
+    "they",
+    "those",
+    "to",
+    "what",
+    "with",
+}
+
+
+def _query_terms(query):
+    words = re.findall(
+        r"[a-z0-9][a-z0-9'-]*",
+        query.lower(),
+    )
+
+    terms = []
+
+    for word in words:
+        if len(word) < 3:
+            continue
+
+        if word in STOP_WORDS:
+            continue
+
+        if word not in terms:
+            terms.append(word)
+
+    return terms
+
+
+def _post_tags(post):
+    metadata = post.get("json_metadata")
+
+    if isinstance(metadata, dict):
+        data = metadata
+
+    elif isinstance(metadata, str) and metadata:
+        try:
+            data = json.loads(metadata)
+        except json.JSONDecodeError:
+            data = {}
+
+    else:
+        data = {}
+
+    tags = data.get("tags", [])
+
+    if not isinstance(tags, list):
+        return []
+
+    return [
+        str(tag).strip().lower()
+        for tag in tags
+        if str(tag).strip()
+    ]
+
+
+def _score_post(post, terms):
+    title = str(post.get("title") or "").lower()
+    body = str(post.get("body") or "").lower()
+    permlink = str(post.get("permlink") or "").lower()
+    tags = _post_tags(post)
+
+    score = 0
+    matched_terms = []
+
+    for term in terms:
+        term_score = 0
+
+        if term in title:
+            term_score += 12
+
+        if term in tags:
+            term_score += 9
+
+        if term in permlink:
+            term_score += 6
+
+        body_count = body.count(term)
+
+        if body_count:
+            term_score += min(body_count, 5) * 2
+
+        if term_score:
+            matched_terms.append(term)
+            score += term_score
+
+    if terms and len(matched_terms) == len(terms):
+        score += 10
+
+    return score, matched_terms
+
+
+def _get_post_page(
+    username,
+    limit,
+    start_author=None,
+    start_permlink=None,
+):
+    params = {
+        "sort": "posts",
+        "account": username,
+        "limit": limit,
+    }
+
+    if start_author and start_permlink:
+        params["start_author"] = start_author
+        params["start_permlink"] = start_permlink
+
+    result = rpc_call(
+        "bridge.get_account_posts",
+        params,
+    )
+
+    if not isinstance(result, list):
+        raise HiveError(
+            "Hive returned an unexpected post-search response."
+        )
+
+    return result
+
+
+def search_account_posts(
+    username,
+    query,
+    max_scan=DEFAULT_MAX_SCAN,
+    max_results=DEFAULT_MAX_RESULTS,
+    page_size=DEFAULT_PAGE_SIZE,
+):
+    username = _normalize_username(username)
+    terms = _query_terms(query)
+
+    if not terms:
+        raise ValueError(
+            "The post-search query has no useful topic words."
+        )
+
+    max_scan = max(1, min(int(max_scan), 500))
+    max_results = max(1, min(int(max_results), 10))
+    page_size = max(1, min(int(page_size), 100))
+
+    scanned = 0
+    start_author = None
+    start_permlink = None
+    seen = set()
+    matches = []
+
+    while scanned < max_scan:
+        remaining = max_scan - scanned
+        request_limit = min(page_size, remaining)
+
+        page = _get_post_page(
+            username,
+            request_limit,
+            start_author=start_author,
+            start_permlink=start_permlink,
+        )
+
+        if not page:
+            break
+
+        new_posts = []
+
+        for post in page:
+            key = (
+                post.get("author"),
+                post.get("permlink"),
+            )
+
+            if key in seen:
+                continue
+
+            seen.add(key)
+            new_posts.append(post)
+
+        if not new_posts:
+            break
+
+        for post in new_posts:
+            scanned += 1
+
+            score, matched_terms = _score_post(
+                post,
+                terms,
+            )
+
+            if score <= 0:
+                continue
+
+            cleaned = _clean_post(post)
+
+            cleaned["search_score"] = score
+            cleaned["matched_terms"] = matched_terms
+
+            matches.append(cleaned)
+
+        last_post = page[-1]
+        next_author = last_post.get("author")
+        next_permlink = last_post.get("permlink")
+
+        if not next_author or not next_permlink:
+            break
+
+        if (
+            next_author == start_author
+            and next_permlink == start_permlink
+        ):
+            break
+
+        start_author = next_author
+        start_permlink = next_permlink
+
+        if len(page) < request_limit:
+            break
+
+    matches.sort(
+        key=lambda post: (
+            post["search_score"],
+            post.get("created") or "",
+        ),
+        reverse=True,
+    )
+
+    return {
+        "source": "Hive blockchain public API",
+        "account": username,
+        "query": query,
+        "terms": terms,
+        "posts_scanned": scanned,
+        "matches_found": len(matches),
+        "matches": matches[:max_results],
+    }
