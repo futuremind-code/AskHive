@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>Ask Hive</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #080808;
+      color: #e8e8e8;
+      font-family: "Courier New", Courier, monospace;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .terminal {
+      width: min(900px, 92vw);
+      padding: 40px 0;
+    }
+
+    .header {
+      color: #e31337;
+      font-size: 1.1rem;
+      margin-bottom: 28px;
+    }
+
+    .title {
+      color: #ffffff;
+      font-size: clamp(2rem, 6vw, 4rem);
+      font-weight: bold;
+      letter-spacing: -2px;
+      margin-bottom: 12px;
+    }
+
+    .subtitle {
+      color: #888;
+      line-height: 1.6;
+      margin-bottom: 42px;
+    }
+
+    #conversation {
+      margin-bottom: 28px;
+    }
+
+    .exchange {
+      margin-bottom: 28px;
+    }
+
+    .user-line {
+      color: #ffffff;
+      white-space: pre-wrap;
+      line-height: 1.6;
+      margin-bottom: 14px;
+    }
+
+    .user-symbol {
+      color: #e31337;
+    }
+
+    .assistant-label {
+      color: #e31337;
+      font-size: 0.8rem;
+      margin-bottom: 8px;
+    }
+
+    .assistant-message {
+      color: #bdbdbd;
+      white-space: pre-wrap;
+      line-height: 1.65;
+    }
+
+    .prompt {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      border-bottom: 1px solid #333;
+      padding-bottom: 12px;
+    }
+
+    .symbol {
+      color: #e31337;
+      font-size: 1.25rem;
+      line-height: 1.5;
+    }
+
+    textarea {
+      flex: 1;
+      resize: none;
+      overflow: hidden;
+      min-height: 34px;
+      max-height: 180px;
+      padding: 0;
+
+      border: 0;
+      outline: 0;
+      background: transparent;
+
+      color: #ffffff;
+      caret-color: #e31337;
+
+      font-family: inherit;
+      font-size: 1.1rem;
+      line-height: 1.5;
+    }
+
+    textarea::placeholder {
+      color: #555;
+    }
+
+    textarea:disabled {
+      opacity: 0.55;
+    }
+
+    .status {
+      margin-top: 14px;
+      color: #555;
+      font-size: 0.8rem;
+    }
+
+    .online {
+      color: #62d26f;
+    }
+
+    .thinking {
+      color: #777;
+    }
+  </style>
+</head>
+
+<body>
+  <main class="terminal">
+
+    <div class="header">
+      hive://assistant
+    </div>
+
+    <div class="title">
+      ASK HIVE
+    </div>
+
+    <div class="subtitle">
+      Ask anything.<br>
+      I happen to know my way around Hive.
+    </div>
+
+    <div id="conversation"></div>
+
+    <div class="prompt">
+      <div class="symbol">&gt;</div>
+
+      <textarea
+        id="question"
+        rows="1"
+        autofocus
+        spellcheck="true"
+        placeholder="ask something..."
+      ></textarea>
+    </div>
+
+    <div class="status">
+      <span class="online">●</span>
+      local · read-only · experimental
+    </div>
+
+  </main>
+
+  <script>
+    const question = document.getElementById("question");
+    const conversation = document.getElementById("conversation");
+
+    function resizeInput() {
+      question.style.height = "auto";
+      question.style.height = question.scrollHeight + "px";
+    }
+
+    question.addEventListener("input", resizeInput);
+
+    function addExchange(message) {
+      const exchange = document.createElement("div");
+      exchange.className = "exchange";
+
+      const userLine = document.createElement("div");
+      userLine.className = "user-line";
+
+      const userSymbol = document.createElement("span");
+      userSymbol.className = "user-symbol";
+      userSymbol.textContent = "> ";
+
+      userLine.appendChild(userSymbol);
+      userLine.appendChild(document.createTextNode(message));
+
+      const assistantLabel = document.createElement("div");
+      assistantLabel.className = "assistant-label";
+      assistantLabel.textContent = "ASK HIVE";
+
+      const assistantMessage = document.createElement("div");
+      assistantMessage.className = "assistant-message thinking";
+      assistantMessage.textContent = "thinking...";
+
+      exchange.appendChild(userLine);
+      exchange.appendChild(assistantLabel);
+      exchange.appendChild(assistantMessage);
+
+      conversation.appendChild(exchange);
+
+      return assistantMessage;
+    }
+
+    async function submitQuestion() {
+      const message = question.value.trim();
+
+      if (!message || question.disabled) {
+        return;
+      }
+
+      const responseElement = addExchange(message);
+
+      question.value = "";
+      resizeInput();
+      question.disabled = true;
+
+      try {
+        const response = await fetch("/api/chat", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            message: message
+          })
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        responseElement.classList.remove("thinking");
+        responseElement.textContent =
+          data.answer || "No response received.";
+
+      } catch (error) {
+        console.error(error);
+
+        responseElement.classList.remove("thinking");
+        responseElement.textContent =
+          "Ask Hive could not reach the local chat service.";
+      } finally {
+        question.disabled = false;
+        question.focus();
+
+        window.scrollTo({
+          top: document.body.scrollHeight,
+          behavior: "smooth"
+        });
+      }
+    }
+
+    question.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        submitQuestion();
+      }
+    });
+  </script>
+</body>
+</html>
