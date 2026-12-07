@@ -58,6 +58,24 @@ _SECTION_DEFINITIONS = {
             "evidence_ids": ["HH6", "HH7"],
         },
     ],
+    "resource_credits": [
+        {
+            "title": "Resource Credits",
+            "evidence_ids": ["RC1", "RC2", "RC3"],
+        },
+        {
+            "title": "Transactions and RC",
+            "evidence_ids": ["RC4", "RC5"],
+        },
+        {
+            "title": "RC regeneration",
+            "evidence_ids": ["RC6"],
+        },
+        {
+            "title": "Resource usage",
+            "evidence_ids": ["RC7"],
+        },
+    ],
 }
 
 

@@ -71,7 +71,8 @@ Tool roles:
 - get_hive_protocol_facts: protocol explanations about witnesses, witness
   voting, block production, governance, Delegated Proof of Stake, Hive Power,
   VESTS, VESTS conversion, powering up, powering down, HIVE, HBD, HIVE/HBD
-  conversions, and HBD savings.
+  conversions, HBD savings, Resource Credits, RC regeneration, RC use,
+  and RC transaction mechanics.
 
 Rules:
 - Use get_hive_account for questions about a named Hive account.
@@ -187,7 +188,8 @@ TOOL_SCHEMAS = [
                 "witnesses, witness voting, block production, "
                 "governance, Delegated Proof of Stake, Hive Power, "
                 "VESTS, VESTS conversion, power up, power down, HIVE, "
-                "HBD, HIVE/HBD conversions, or HBD savings."
+                "HBD, HIVE/HBD conversions, HBD savings, Resource "
+                "Credits, RC regeneration, or RC transaction mechanics."
             ),
             "parameters": {
                 "type": "object",
@@ -380,6 +382,23 @@ def _canonicalize_protocol_topic(topic: str) -> str:
             "Protocol topic is empty."
         )
 
+    resource_credit_terms = (
+        "resource credit",
+        "resource credits",
+        "rc mana",
+        "rc manabar",
+        "transaction rc",
+        "rc cost",
+        "maximum rc",
+        "max rc",
+        "rc balance",
+        "current rc",
+        "insufficient rc",
+        "not enough rc",
+        "rc regeneration",
+        "rc regenerate",
+    )
+
     hive_hbd_terms = (
         "hive and hbd",
         "hive hbd",
@@ -413,6 +432,12 @@ def _canonicalize_protocol_topic(topic: str) -> str:
         "delegated proof of stake",
         "dpos",
     )
+
+    if any(
+        term in normalized
+        for term in resource_credit_terms
+    ):
+        return "resource_credits"
 
     if any(term in normalized for term in hive_hbd_terms):
         return "hive_hbd"
@@ -461,6 +486,33 @@ def _detect_protocol_topic(message: str) -> str | None:
 
     if is_witness_question and has_live_state_intent:
         return None
+
+    resource_credit_phrases = (
+        "resource credit",
+        "resource credits",
+        "rc mana",
+        "rc manabar",
+        "transaction rc",
+        "rc cost",
+        "maximum rc",
+        "max rc",
+        "rc balance",
+        "current rc",
+        "insufficient rc",
+        "not enough rc",
+        "rc regeneration",
+        "rc regenerate",
+        "regenerate rc",
+        "how much rc",
+        "transfer rc",
+        "send rc",
+    )
+
+    if any(
+        phrase in normalized
+        for phrase in resource_credit_phrases
+    ):
+        return "resource_credits"
 
     # Check HIVE/HBD before other topics because conversion questions may
     # contain the token HIVE while referring specifically to HBD mechanics.

@@ -87,6 +87,90 @@ class ProtocolPreroutingTests(unittest.TestCase):
             )
         )
 
+    def test_detects_resource_credits(self):
+        self.assertEqual(
+            _detect_protocol_topic(
+                "What are Resource Credits?"
+            ),
+            "resource_credits",
+        )
+
+    def test_detects_current_rc_balance(self):
+        self.assertEqual(
+            _detect_protocol_topic(
+                "How much RC do I have right now?"
+            ),
+            "resource_credits",
+        )
+
+    def test_detects_specific_transaction_rc_cost(self):
+        self.assertEqual(
+            _detect_protocol_topic(
+                "How much RC will this transaction cost?"
+            ),
+            "resource_credits",
+        )
+
+    def test_current_rc_balance_uses_static_boundary(self):
+        transport = SelectorOnlyTransport({
+            "topic": "resource_credits",
+            "evidence_ids": [
+                "RC1",
+            ],
+            "limitations": [
+                "RB3",
+            ],
+        })
+
+        result = ToolAgent(transport=transport).answer(
+            "How much RC do I have right now?"
+        )
+
+        self.assertTrue(result.grounded)
+        self.assertEqual(
+            result.retrieval_type,
+            "protocol_evidence_contract",
+        )
+        self.assertIn(
+            "manabar called Resource Credits",
+            result.answer,
+        )
+        self.assertIn(
+            "does not establish an account's current",
+            result.answer,
+        )
+        self.assertEqual(len(transport.calls), 1)
+
+    def test_specific_rc_cost_uses_static_boundary(self):
+        transport = SelectorOnlyTransport({
+            "topic": "resource_credits",
+            "evidence_ids": [
+                "RC4",
+                "RC7",
+            ],
+            "limitations": [
+                "RB2",
+                "RB4",
+            ],
+        })
+
+        result = ToolAgent(transport=transport).answer(
+            "How much RC will this transaction cost?"
+        )
+
+        self.assertTrue(result.grounded)
+        self.assertIn(
+            "Transactions on Hive consume Resource Credits",
+            result.answer,
+        )
+        self.assertIn(
+            "does not establish the current Resource Credit cost",
+            result.answer,
+        )
+        self.assertNotIn("1010 RC", result.answer)
+        self.assertNotIn("280572468", result.answer)
+        self.assertEqual(len(transport.calls), 1)
+
     def test_unrelated_question_is_not_pre_routed(self):
         self.assertIsNone(
             _detect_protocol_topic(

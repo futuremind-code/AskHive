@@ -340,6 +340,103 @@ _HIVE_HBD_UNSUPPORTED = {
 }
 
 
+_RESOURCE_CREDIT_SOURCES = {
+    "RCS1": {
+        "title": "RC Bandwidth System",
+        "publisher": "Hive Developer Portal",
+        "url": (
+            "https://developers.hive.io/tutorials-recipes/"
+            "rc-bandwidth-system.html"
+        ),
+    },
+    "RCS2": {
+        "title": "Resource Credit System Developer Guide",
+        "publisher": "Hive Developer Portal",
+        "url": (
+            "https://developers.hive.io/tutorials-python/"
+            "rcdemo.html"
+        ),
+    },
+}
+
+
+_RESOURCE_CREDIT_EVIDENCE = {
+    "RC1": {
+        "statement": (
+            "Each Hive account has a manabar called Resource Credits."
+        ),
+        "source_ids": ["RCS1"],
+        "tags": ["resource-credits", "account", "manabar"],
+    },
+    "RC2": {
+        "statement": (
+            "Resource Credits are attached to a particular account "
+            "and cannot be transferred."
+        ),
+        "source_ids": ["RCS1"],
+        "tags": ["resource-credits", "account", "transfer"],
+    },
+    "RC3": {
+        "statement": (
+            "An account's maximum Resource Credits are proportional "
+            "to its VESTS."
+        ),
+        "source_ids": ["RCS1"],
+        "tags": ["resource-credits", "vests", "maximum"],
+    },
+    "RC4": {
+        "statement": (
+            "Transactions on Hive consume Resource Credits."
+        ),
+        "source_ids": ["RCS1"],
+        "tags": ["resource-credits", "transactions"],
+    },
+    "RC5": {
+        "statement": (
+            "A transaction that would cause an account's Resource "
+            "Credit balance to become negative is blocked."
+        ),
+        "source_ids": ["RCS1"],
+        "tags": ["resource-credits", "transactions", "insufficient"],
+    },
+    "RC6": {
+        "statement": (
+            "Resource Credits regenerate over time."
+        ),
+        "source_ids": ["RCS1"],
+        "tags": ["resource-credits", "regeneration"],
+    },
+    "RC7": {
+        "statement": (
+            "The Resource Credit system accounts for transaction "
+            "resource usage including CPU cycles, state memory, and "
+            "history size."
+        ),
+        "source_ids": ["RCS1"],
+        "tags": ["resource-credits", "resources", "transactions"],
+    },
+}
+
+
+_RESOURCE_CREDIT_UNSUPPORTED = {
+    "RB1": (
+        "Resource Credits are not a transferable token."
+    ),
+    "RB2": (
+        "This static evidence contract does not establish a fixed "
+        "Resource Credit cost that applies to every transaction."
+    ),
+    "RB3": (
+        "This static evidence contract does not establish an "
+        "account's current Resource Credit balance."
+    ),
+    "RB4": (
+        "This static evidence contract does not establish the "
+        "current Resource Credit cost of a specific transaction."
+    ),
+}
+
+
 _PROTOCOL_TOPICS = {
     "witnesses": {
         "topic": "witnesses",
@@ -364,6 +461,14 @@ _PROTOCOL_TOPICS = {
         "evidence": _HIVE_HBD_EVIDENCE,
         "unsupported_details": _HIVE_HBD_UNSUPPORTED,
         "sources": _HIVE_HBD_SOURCES,
+    },
+    "resource_credits": {
+        "topic": "resource_credits",
+        "retrieval_type": "protocol_evidence_contract",
+        "contract_version": EVIDENCE_CONTRACT_VERSION,
+        "evidence": _RESOURCE_CREDIT_EVIDENCE,
+        "unsupported_details": _RESOURCE_CREDIT_UNSUPPORTED,
+        "sources": _RESOURCE_CREDIT_SOURCES,
     },
 }
 
@@ -396,6 +501,14 @@ _TOPIC_ALIASES = {
     "hbd interest": "hive_hbd",
     "hbd to hive": "hive_hbd",
     "hive to hbd": "hive_hbd",
+    "resource credit": "resource_credits",
+    "resource credits": "resource_credits",
+    "resource_credits": "resource_credits",
+    "rc": "resource_credits",
+    "rc mana": "resource_credits",
+    "rc manabar": "resource_credits",
+    "transaction rc": "resource_credits",
+    "rc cost": "resource_credits",
 }
 
 
@@ -680,6 +793,107 @@ _COVERAGE_RULES = {
                 "HH2",
                 "HH6",
                 "HH7",
+            ),
+        },
+    ),
+    "resource_credits": (
+        {
+            "aspect": "Resource Credits",
+            "phrases": (
+                "resource credit",
+                "resource credits",
+                "rc mana",
+                "rc manabar",
+                "what is rc",
+                "what are rc",
+            ),
+            "required_evidence_ids": (
+                "RC1",
+                "RC2",
+                "RC3",
+                "RC6",
+            ),
+        },
+        {
+            "aspect": "RC transfers",
+            "phrases": (
+                "transfer rc",
+                "transfer resource credits",
+                "send rc",
+                "send resource credits",
+            ),
+            "required_evidence_ids": (
+                "RC1",
+                "RC2",
+            ),
+        },
+        {
+            "aspect": "maximum RC",
+            "phrases": (
+                "maximum rc",
+                "max rc",
+                "rc maximum",
+                "maximum resource credits",
+            ),
+            "required_evidence_ids": (
+                "RC1",
+                "RC3",
+            ),
+        },
+        {
+            "aspect": "transactions and RC",
+            "phrases": (
+                "transaction rc",
+                "rc transaction",
+                "uses rc",
+                "use rc",
+                "insufficient rc",
+                "not enough rc",
+                "rc failure",
+                "rc failed",
+            ),
+            "required_evidence_ids": (
+                "RC4",
+                "RC5",
+                "RC7",
+            ),
+        },
+        {
+            "aspect": "RC regeneration",
+            "phrases": (
+                "rc regenerate",
+                "rc regeneration",
+                "regenerate rc",
+                "resource credits regenerate",
+            ),
+            "required_evidence_ids": (
+                "RC6",
+            ),
+        },
+        {
+            "aspect": "current RC state",
+            "phrases": (
+                "current rc",
+                "rc balance",
+                "how much rc do i have",
+                "how much rc does my account have",
+                "current resource credits",
+            ),
+            "required_evidence_ids": (
+                "RC1",
+            ),
+        },
+        {
+            "aspect": "specific RC cost",
+            "phrases": (
+                "rc cost",
+                "transaction cost in rc",
+                "how much rc will",
+                "how much rc does",
+            ),
+            "required_evidence_ids": (
+                "RC4",
+                "RC7",
             ),
         },
     ),
