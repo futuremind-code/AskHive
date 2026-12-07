@@ -1,0 +1,624 @@
+from __future__ import annotations
+
+import json
+import os
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from typing import Any, Callable
+
+from app.hive import (
+    HiveAccountNotFound,
+    HiveError,
+    HiveUnavailable,
+    build_account_evidence,
+    get_hive_witness_state,
+)
+from app.llm import (
+    DEFAULT_OLLAMA_MODEL,
+    DEFAULT_OLLAMA_URL,
+    LLMError,
+)
+from app.protocol_knowledge import (
+    InvalidEvidenceSelection,
+    ProtocolTopicNotFound,
+    get_hive_protocol_knowledge,
+)
+from app.protocol_presenter import render_protocol_answer
+
+
+DEFAULT_MAX_TOOL_ROUNDS = 3
+DEFAULT_TIMEOUT = 120
+DEFAULT_NUM_CTX = 4096
+DEFAULT_NUM_PREDICT = 700
+
+
+class ToolAgentError(RuntimeError):
+    pass
+
+
+class ToolAgentRoutingError(ToolAgentError):
+    pass
+
+
+class ToolAgentLimitError(ToolAgentError):
+    pass
+
+
+class ToolAgentEvidenceError(ToolAgentError):
+    pass
+
+
+@dataclass(frozen=True)
+class ToolAgentResult:
+    answer: str
+    grounded: bool
+    retrieval_type: str | None
+    tools_used: tuple[str, ...]
+    account: str | None = None
+
+
+TOOL_ROUTER_SYSTEM_PROMPT = """
+You are Ask Hive's tool router.
+
+Choose tools only when they are needed.
+
+Tool roles:
+- get_hive_account: current information about a specific Hive account.
+- get_current_hive_witness_state: current active witnesses, current witness,
+  witness counts, and the live witness schedule.
+- get_hive_protocol_facts: protocol explanations about witnesses, witness
+  voting, block production, governance, and Delegated Proof of Stake.
+
+Rules:
+- Use get_hive_account for questions about a named Hive account.
+- Use get_current_hive_witness_state for current witness-state questions.
+- Use get_hive_protocol_facts for Hive protocol questions.
+- Do not use a Hive tool for unrelated conversation or creative writing.
+- Do not invent tool names or arguments.
+""".strip()
+
+
+GENERAL_FINAL_SYSTEM_PROMPT = """
+You are Ask Hive, a concise and friendly assistant.
+
+Rules:
+- Base Hive-specific factual claims only on supplied tool results.
+- Do not add Hive facts from model memory.
+- Do not convert VESTS into Hive Power unless conversion evidence was supplied.
+- If evidence does not establish a requested detail, say so plainly.
+- Keep the answer concise.
+""".strip()
+
+
+PROTOCOL_SELECTOR_SYSTEM_PROMPT = """
+You are an evidence selector, not a free-form protocol author.
+
+Return only one JSON object with this exact shape:
+{"topic":"witnesses","evidence_ids":["P1"],"limitations":["U1"]}
+
+Rules:
+- evidence_ids may contain only P-IDs present in the supplied contract.
+- limitations may contain only U-IDs present in the supplied contract.
+- Select IDs relevant to the user's question.
+- Do not write explanatory prose.
+- Do not add factual claims.
+- Do not rename or invent IDs.
+""".strip()
+
+
+PROTOCOL_SELECTION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "topic": {
+            "type": "string",
+        },
+        "evidence_ids": {
+            "type": "array",
+            "items": {
+                "type": "string",
+            },
+        },
+        "limitations": {
+            "type": "array",
+            "items": {
+                "type": "string",
+            },
+        },
+    },
+    "required": [
+        "topic",
+        "evidence_ids",
+        "limitations",
+    ],
+    "additionalProperties": False,
+}
+
+
+TOOL_SCHEMAS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "get_hive_account",
+            "description": (
+                "Get current public Hive blockchain information "
+                "for a specific account."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "username": {
+                        "type": "string",
+                        "description": (
+                            "Hive account name, with or without @."
+                        ),
+                    },
+                },
+                "required": ["username"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_current_hive_witness_state",
+            "description": (
+                "Get current live Hive witness and block-producer state."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_hive_protocol_facts",
+            "description": (
+                "Get the official evidence-ID contract for Hive "
+                "witnesses, witness voting, block production, "
+                "governance, or Delegated Proof of Stake."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "topic": {
+                        "type": "string",
+                    },
+                },
+                "required": ["topic"],
+                "additionalProperties": False,
+            },
+        },
+    },
+]
+
+
+def _compact_account_evidence(username: str) -> dict:
+    username = username.strip().lstrip("@").lower()
+
+    evidence = build_account_evidence(username)
+
+    return {
+        "source": evidence["source"],
+        "retrieval_type": "account_summary",
+        "retrieved_account": evidence["retrieved_account"],
+        "account": evidence["account"],
+        "recent_posts": [
+            {
+                "title": post.get("title"),
+                "created": post.get("created"),
+                "community": post.get("community"),
+                "url": post.get("url"),
+            }
+            for post in evidence.get("recent_posts", [])
+        ],
+    }
+
+
+def _extract_message(response: dict) -> dict:
+    if not isinstance(response, dict):
+        raise LLMError("Ollama returned an invalid response.")
+
+    message = response.get("message")
+
+    if not isinstance(message, dict):
+        raise LLMError("Ollama returned an invalid response.")
+
+    return message
+
+
+def _extract_tool_calls(message: dict) -> list:
+    calls = message.get("tool_calls") or []
+
+    if not isinstance(calls, list):
+        raise LLMError("Ollama returned invalid tool calls.")
+
+    return calls
+
+
+def _tool_name_and_arguments(call: dict) -> tuple[str, dict]:
+    if not isinstance(call, dict):
+        raise ToolAgentRoutingError("Invalid tool call.")
+
+    function = call.get("function")
+
+    if not isinstance(function, dict):
+        raise ToolAgentRoutingError("Invalid tool call.")
+
+    name = function.get("name")
+    arguments = function.get("arguments") or {}
+
+    if not isinstance(name, str) or not name:
+        raise ToolAgentRoutingError("Tool call has no valid name.")
+
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments)
+        except json.JSONDecodeError as exc:
+            raise ToolAgentRoutingError(
+                "Tool arguments are not valid JSON."
+            ) from exc
+
+    if not isinstance(arguments, dict):
+        raise ToolAgentRoutingError(
+            "Tool arguments must be an object."
+        )
+
+    return name, arguments
+
+
+class OllamaToolTransport:
+    def __init__(
+        self,
+        base_url: str | None = None,
+        model: str | None = None,
+        timeout: int = DEFAULT_TIMEOUT,
+    ):
+        self.base_url = (
+            base_url
+            or os.environ.get("ASKHIVE_OLLAMA_URL")
+            or DEFAULT_OLLAMA_URL
+        ).rstrip("/")
+
+        self.model = (
+            model
+            or os.environ.get("ASKHIVE_OLLAMA_MODEL")
+            or DEFAULT_OLLAMA_MODEL
+        )
+
+        self.timeout = timeout
+
+    def chat(
+        self,
+        messages: list[dict],
+        *,
+        tools: list[dict] | None = None,
+        response_format: dict | str | None = None,
+    ) -> dict:
+        payload = {
+            "model": self.model,
+            "stream": False,
+            "think": False,
+            "keep_alive": "5m",
+            "messages": messages,
+            "options": {
+                "num_ctx": DEFAULT_NUM_CTX,
+                "num_predict": DEFAULT_NUM_PREDICT,
+                "temperature": 0,
+            },
+        }
+
+        if tools is not None:
+            payload["tools"] = tools
+
+        if response_format is not None:
+            payload["format"] = response_format
+
+        request = urllib.request.Request(
+            f"{self.base_url}/api/chat",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+
+        try:
+            with urllib.request.urlopen(
+                request,
+                timeout=self.timeout,
+            ) as response:
+                body = response.read().decode("utf-8")
+        except urllib.error.HTTPError as exc:
+            raise LLMError(
+                f"Ollama returned HTTP {exc.code}."
+            ) from exc
+        except urllib.error.URLError as exc:
+            raise LLMError(
+                "Ask Hive could not reach the Ollama server."
+            ) from exc
+        except TimeoutError as exc:
+            raise LLMError(
+                "The local AI model timed out."
+            ) from exc
+
+        try:
+            data = json.loads(body)
+        except json.JSONDecodeError as exc:
+            raise LLMError(
+                "Ollama returned an invalid response."
+            ) from exc
+
+        _extract_message(data)
+        return data
+
+
+class ToolAgent:
+    def __init__(
+        self,
+        transport: Any | None = None,
+        max_tool_rounds: int = DEFAULT_MAX_TOOL_ROUNDS,
+    ):
+        if max_tool_rounds < 1:
+            raise ValueError(
+                "max_tool_rounds must be at least 1."
+            )
+
+        self.transport = transport or OllamaToolTransport()
+        self.max_tool_rounds = max_tool_rounds
+
+    def _execute_tool(
+        self,
+        name: str,
+        arguments: dict,
+    ) -> tuple[dict, str | None]:
+        if name == "get_hive_account":
+            if set(arguments) != {"username"}:
+                raise ToolAgentRoutingError(
+                    "get_hive_account requires only username."
+                )
+
+            username = arguments["username"]
+
+            if not isinstance(username, str):
+                raise ToolAgentRoutingError(
+                    "Hive username must be a string."
+                )
+
+            packet = _compact_account_evidence(username)
+
+            return packet, packet["retrieved_account"]
+
+        if name == "get_current_hive_witness_state":
+            if arguments:
+                raise ToolAgentRoutingError(
+                    "Witness-state tool takes no arguments."
+                )
+
+            return get_hive_witness_state(), None
+
+        if name == "get_hive_protocol_facts":
+            if set(arguments) != {"topic"}:
+                raise ToolAgentRoutingError(
+                    "Protocol tool requires only topic."
+                )
+
+            topic = arguments["topic"]
+
+            if not isinstance(topic, str):
+                raise ToolAgentRoutingError(
+                    "Protocol topic must be a string."
+                )
+
+            return get_hive_protocol_knowledge(topic), None
+
+        raise ToolAgentRoutingError(
+            f"Unknown tool requested: {name}"
+        )
+
+    def _render_protocol_result(
+        self,
+        user_message: str,
+        contract: dict,
+    ) -> str:
+        selector_messages = [
+            {
+                "role": "system",
+                "content": PROTOCOL_SELECTOR_SYSTEM_PROMPT,
+            },
+            {
+                "role": "user",
+                "content": (
+                    "USER QUESTION:\n"
+                    f"{user_message}\n\n"
+                    "EVIDENCE CONTRACT:\n"
+                    f"{json.dumps(contract, separators=(',', ':'))}"
+                ),
+            },
+        ]
+
+        response = self.transport.chat(
+            selector_messages,
+            response_format=PROTOCOL_SELECTION_SCHEMA,
+        )
+
+        message = _extract_message(response)
+        content = message.get("content")
+
+        if not isinstance(content, str) or not content.strip():
+            raise ToolAgentEvidenceError(
+                "Model returned no evidence selection."
+            )
+
+        try:
+            selection = json.loads(content)
+        except json.JSONDecodeError as exc:
+            raise ToolAgentEvidenceError(
+                "Model returned invalid evidence-selection JSON."
+            ) from exc
+
+        if not isinstance(selection, dict):
+            raise ToolAgentEvidenceError(
+                "Evidence selection must be an object."
+            )
+
+        topic = selection.get("topic")
+        evidence_ids = selection.get("evidence_ids")
+        limitation_ids = selection.get("limitations")
+
+        try:
+            return render_protocol_answer(
+                topic,
+                evidence_ids,
+                limitation_ids,
+            )
+        except (
+            InvalidEvidenceSelection,
+            ProtocolTopicNotFound,
+            TypeError,
+            ValueError,
+        ) as exc:
+            raise ToolAgentEvidenceError(
+                "Model selected invalid protocol evidence."
+            ) from exc
+
+    def _render_general_result(
+        self,
+        user_message: str,
+        evidence_packets: list[dict],
+    ) -> str:
+        messages = [
+            {
+                "role": "system",
+                "content": GENERAL_FINAL_SYSTEM_PROMPT,
+            },
+            {
+                "role": "user",
+                "content": (
+                    "USER QUESTION:\n"
+                    f"{user_message}\n\n"
+                    "TOOL EVIDENCE:\n"
+                    f"{json.dumps(evidence_packets, separators=(',', ':'))}"
+                ),
+            },
+        ]
+
+        response = self.transport.chat(messages)
+        message = _extract_message(response)
+        answer = message.get("content")
+
+        if not isinstance(answer, str) or not answer.strip():
+            raise LLMError("Ollama returned an empty response.")
+
+        return answer.strip()
+
+    def answer(self, message: str) -> ToolAgentResult:
+        if not isinstance(message, str):
+            raise ValueError("Message must be a string.")
+
+        message = message.strip()
+
+        if not message:
+            raise ValueError("Message is empty.")
+
+        messages = [
+            {
+                "role": "system",
+                "content": TOOL_ROUTER_SYSTEM_PROMPT,
+            },
+            {
+                "role": "user",
+                "content": message,
+            },
+        ]
+
+        tools_used = []
+        evidence_packets = []
+        protocol_contract = None
+        account = None
+
+        for _round_number in range(self.max_tool_rounds):
+            response = self.transport.chat(
+                messages,
+                tools=TOOL_SCHEMAS,
+            )
+
+            assistant_message = _extract_message(response)
+            calls = _extract_tool_calls(assistant_message)
+
+            if not calls:
+                content = assistant_message.get("content")
+
+                if evidence_packets:
+                    answer = self._render_general_result(
+                        message,
+                        evidence_packets,
+                    )
+                else:
+                    if not isinstance(content, str) or not content.strip():
+                        raise LLMError(
+                            "Ollama returned an empty response."
+                        )
+
+                    answer = content.strip()
+
+                return ToolAgentResult(
+                    answer=answer,
+                    grounded=bool(evidence_packets),
+                    retrieval_type=(
+                        evidence_packets[-1].get("retrieval_type")
+                        if evidence_packets
+                        else None
+                    ),
+                    tools_used=tuple(tools_used),
+                    account=account,
+                )
+
+            messages.append(assistant_message)
+
+            for call in calls:
+                name, arguments = _tool_name_and_arguments(call)
+                packet, selected_account = self._execute_tool(
+                    name,
+                    arguments,
+                )
+
+                tools_used.append(name)
+                evidence_packets.append(packet)
+
+                if selected_account:
+                    account = selected_account
+
+                if name == "get_hive_protocol_facts":
+                    protocol_contract = packet
+
+                messages.append({
+                    "role": "tool",
+                    "tool_name": name,
+                    "content": json.dumps(
+                        packet,
+                        separators=(",", ":"),
+                    ),
+                })
+
+            if protocol_contract is not None:
+                answer = self._render_protocol_result(
+                    message,
+                    protocol_contract,
+                )
+
+                return ToolAgentResult(
+                    answer=answer,
+                    grounded=True,
+                    retrieval_type="protocol_evidence_contract",
+                    tools_used=tuple(tools_used),
+                    account=account,
+                )
+
+        raise ToolAgentLimitError(
+            "Tool-agent round limit reached."
+        )

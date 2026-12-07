@@ -1,0 +1,318 @@
+import json
+import unittest
+from unittest.mock import patch
+
+from app.hive import HiveUnavailable
+from app.llm import LLMError
+from app.tool_agent import (
+    ToolAgent,
+    ToolAgentEvidenceError,
+    ToolAgentLimitError,
+    ToolAgentRoutingError,
+)
+
+
+class ScriptedTransport:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def chat(
+        self,
+        messages,
+        *,
+        tools=None,
+        response_format=None,
+    ):
+        self.calls.append({
+            "messages": messages,
+            "tools": tools,
+            "response_format": response_format,
+        })
+
+        if not self.responses:
+            raise AssertionError(
+                "No scripted transport response remains."
+            )
+
+        response = self.responses.pop(0)
+
+        if isinstance(response, Exception):
+            raise response
+
+        return response
+
+
+def tool_response(name, arguments=None):
+    return {
+        "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {
+                    "function": {
+                        "name": name,
+                        "arguments": arguments or {},
+                    },
+                },
+            ],
+        },
+    }
+
+
+def text_response(content):
+    return {
+        "message": {
+            "role": "assistant",
+            "content": content,
+        },
+    }
+
+
+class ToolAgentTests(unittest.TestCase):
+    @patch("app.tool_agent.build_account_evidence")
+    def test_routes_account_question(self, mock_account):
+        mock_account.return_value = {
+            "source": "Hive blockchain public API",
+            "retrieved_account": "futuremind",
+            "account": {
+                "name": "futuremind",
+                "vesting_shares": "3990.538050",
+            },
+            "recent_posts": [],
+        }
+
+        transport = ScriptedTransport([
+            tool_response(
+                "get_hive_account",
+                {"username": "@futuremind"},
+            ),
+            text_response("Grounded account answer."),
+            text_response("Grounded account answer."),
+        ])
+
+        result = ToolAgent(transport=transport).answer(
+            "Tell me about @futuremind."
+        )
+
+        self.assertTrue(result.grounded)
+        self.assertEqual(result.account, "futuremind")
+        self.assertEqual(
+            result.tools_used,
+            ("get_hive_account",),
+        )
+        self.assertEqual(
+            result.answer,
+            "Grounded account answer.",
+        )
+
+    @patch("app.tool_agent.get_hive_witness_state")
+    def test_routes_witness_state_question(self, mock_state):
+        mock_state.return_value = {
+            "source": "Hive blockchain public API",
+            "retrieval_type": "witness_state",
+            "active_witnesses": ["alice", "bob"],
+        }
+
+        transport = ScriptedTransport([
+            tool_response(
+                "get_current_hive_witness_state",
+                {},
+            ),
+            text_response("Current witnesses are alice and bob."),
+            text_response("Current witnesses are alice and bob."),
+        ])
+
+        result = ToolAgent(transport=transport).answer(
+            "Who are the current witnesses?"
+        )
+
+        self.assertTrue(result.grounded)
+        self.assertEqual(
+            result.retrieval_type,
+            "witness_state",
+        )
+        self.assertEqual(
+            result.tools_used,
+            ("get_current_hive_witness_state",),
+        )
+
+    @patch("app.tool_agent.get_hive_protocol_knowledge")
+    def test_protocol_answer_uses_deterministic_renderer(
+        self,
+        mock_protocol,
+    ):
+        from app.protocol_knowledge import (
+            get_hive_protocol_knowledge,
+        )
+
+        mock_protocol.side_effect = (
+            lambda topic: get_hive_protocol_knowledge(topic)
+        )
+
+        selection = {
+            "topic": "witnesses",
+            "evidence_ids": ["P1", "P3", "P5"],
+            "limitations": ["U1", "U2"],
+        }
+
+        transport = ScriptedTransport([
+            tool_response(
+                "get_hive_protocol_facts",
+                {"topic": "witnesses"},
+            ),
+            text_response(json.dumps(selection)),
+        ])
+
+        result = ToolAgent(transport=transport).answer(
+            "Explain Hive witnesses and block production."
+        )
+
+        self.assertTrue(result.grounded)
+        self.assertEqual(
+            result.retrieval_type,
+            "protocol_evidence_contract",
+        )
+        self.assertIn(
+            "Hive witnesses are also referred to as block producers.",
+            result.answer,
+        )
+        self.assertIn(
+            "Hive states that witnesses produce blocks every "
+            "three seconds.",
+            result.answer,
+        )
+        self.assertNotIn(
+            "100 HP per vote",
+            result.answer,
+        )
+
+    def test_general_question_uses_no_tool(self):
+        transport = ScriptedTransport([
+            text_response(
+                "Bees cross the garden\n"
+                "Golden pollen fills the air\n"
+                "Soft wings carry spring"
+            ),
+        ])
+
+        result = ToolAgent(transport=transport).answer(
+            "Write a haiku about bees."
+        )
+
+        self.assertFalse(result.grounded)
+        self.assertIsNone(result.retrieval_type)
+        self.assertEqual(result.tools_used, ())
+        self.assertEqual(len(transport.calls), 1)
+
+    def test_unknown_tool_fails_closed(self):
+        transport = ScriptedTransport([
+            tool_response(
+                "delete_everything",
+                {},
+            ),
+        ])
+
+        with self.assertRaises(ToolAgentRoutingError):
+            ToolAgent(transport=transport).answer("Do something.")
+
+    def test_invalid_tool_arguments_fail_closed(self):
+        transport = ScriptedTransport([
+            tool_response(
+                "get_current_hive_witness_state",
+                {"unexpected": True},
+            ),
+        ])
+
+        with self.assertRaises(ToolAgentRoutingError):
+            ToolAgent(transport=transport).answer(
+                "Who are the current witnesses?"
+            )
+
+    @patch("app.tool_agent.get_hive_protocol_knowledge")
+    def test_invalid_evidence_id_fails_closed(
+        self,
+        mock_protocol,
+    ):
+        from app.protocol_knowledge import (
+            get_hive_protocol_knowledge,
+        )
+
+        mock_protocol.side_effect = (
+            lambda topic: get_hive_protocol_knowledge(topic)
+        )
+
+        selection = {
+            "topic": "witnesses",
+            "evidence_ids": ["P999"],
+            "limitations": [],
+        }
+
+        transport = ScriptedTransport([
+            tool_response(
+                "get_hive_protocol_facts",
+                {"topic": "witnesses"},
+            ),
+            text_response(json.dumps(selection)),
+        ])
+
+        with self.assertRaises(ToolAgentEvidenceError):
+            ToolAgent(transport=transport).answer(
+                "Explain Hive witnesses."
+            )
+
+    @patch("app.tool_agent.get_hive_witness_state")
+    def test_hive_unavailable_propagates(self, mock_state):
+        mock_state.side_effect = HiveUnavailable(
+            "Hive API unavailable."
+        )
+
+        transport = ScriptedTransport([
+            tool_response(
+                "get_current_hive_witness_state",
+                {},
+            ),
+        ])
+
+        with self.assertRaises(HiveUnavailable):
+            ToolAgent(transport=transport).answer(
+                "Who are the current witnesses?"
+            )
+
+    def test_transport_failure_propagates(self):
+        transport = ScriptedTransport([
+            LLMError("Ollama unavailable."),
+        ])
+
+        with self.assertRaises(LLMError):
+            ToolAgent(transport=transport).answer("Hello.")
+
+    def test_tool_round_limit_is_enforced(self):
+        transport = ScriptedTransport([
+            tool_response(
+                "get_current_hive_witness_state",
+                {},
+            ),
+        ])
+
+        with patch(
+            "app.tool_agent.get_hive_witness_state",
+            return_value={
+                "retrieval_type": "witness_state",
+            },
+        ):
+            with self.assertRaises(ToolAgentLimitError):
+                ToolAgent(
+                    transport=transport,
+                    max_tool_rounds=1,
+                ).answer("Keep calling tools.")
+
+    def test_rejects_empty_message(self):
+        transport = ScriptedTransport([])
+
+        with self.assertRaises(ValueError):
+            ToolAgent(transport=transport).answer("   ")
+
+
+if __name__ == "__main__":
+    unittest.main()
