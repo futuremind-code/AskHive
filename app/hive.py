@@ -376,3 +376,83 @@ def build_account_evidence(username):
     }
 
     return evidence
+
+
+def get_hive_witness_state():
+    """
+    Retrieve compact, current witness-related state from Hive.
+
+    This is read-only evidence from configured Hive JSON-RPC nodes.
+    It intentionally returns raw chain state without adding explanatory
+    claims about witness voting or governance.
+    """
+
+    dynamic = rpc_call(
+        "condenser_api.get_dynamic_global_properties",
+        [],
+    )
+
+    schedule = rpc_call(
+        "condenser_api.get_witness_schedule",
+        [],
+    )
+
+    active_witnesses = rpc_call(
+        "condenser_api.get_active_witnesses",
+        [],
+    )
+
+    if not isinstance(dynamic, dict):
+        raise HiveError(
+            "Unexpected dynamic global properties response."
+        )
+
+    if not isinstance(schedule, dict):
+        raise HiveError(
+            "Unexpected witness schedule response."
+        )
+
+    if not isinstance(active_witnesses, list):
+        raise HiveError(
+            "Unexpected active witnesses response."
+        )
+
+    return {
+        "source": "Hive blockchain public API",
+        "retrieval_type": "witness_state",
+        "dynamic_global_properties": {
+            "head_block_number": dynamic.get("head_block_number"),
+            "head_block_id": dynamic.get("head_block_id"),
+            "time": dynamic.get("time"),
+            "current_witness": dynamic.get("current_witness"),
+            "last_irreversible_block_num": dynamic.get(
+                "last_irreversible_block_num"
+            ),
+            "participation_count": dynamic.get("participation_count"),
+            "recent_slots_filled": dynamic.get("recent_slots_filled"),
+        },
+        "witness_schedule": {
+            "current_virtual_time": schedule.get(
+                "current_virtual_time"
+            ),
+            "next_shuffle_block_num": schedule.get(
+                "next_shuffle_block_num"
+            ),
+            "current_shuffled_witnesses": schedule.get(
+                "current_shuffled_witnesses"
+            ),
+            "num_scheduled_witnesses": schedule.get(
+                "num_scheduled_witnesses"
+            ),
+            "max_voted_witnesses": schedule.get(
+                "max_voted_witnesses"
+            ),
+            "max_miner_witnesses": schedule.get(
+                "max_miner_witnesses"
+            ),
+            "max_runner_witnesses": schedule.get(
+                "max_runner_witnesses"
+            ),
+        },
+        "active_witnesses": active_witnesses,
+    }
