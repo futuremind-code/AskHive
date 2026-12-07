@@ -243,6 +243,69 @@ def synthesize_analysis(
     )
 
 
+def analyze_corpus(
+    corpus,
+    question,
+    batch_size=20,
+    progress=None,
+):
+    posts = corpus.get("posts", [])
+
+    if not posts:
+        raise CorpusAnalyzerError(
+            f"No authored posts were retrieved for @{corpus['account']}."
+        )
+
+    batched = build_corpus_batches(
+        corpus,
+        batch_size=batch_size,
+    )
+
+    summaries = analyze_batches(
+        batched,
+        question,
+        progress=progress,
+    )
+
+    answer = synthesize_analysis(
+        account=corpus["account"],
+        question=question,
+        retrieved_posts=corpus["retrieved_posts"],
+        newest_post=posts[0],
+        oldest_post=posts[-1],
+        batch_summaries=summaries,
+        progress=progress,
+    )
+
+    result = {
+        "source": corpus["source"],
+        "account": corpus["account"],
+        "retrieved_posts": corpus["retrieved_posts"],
+        "batch_count": batched["batch_count"],
+        "newest_post_date": posts[0].get("created"),
+        "oldest_post_date": posts[-1].get("created"),
+        "batch_summaries": summaries,
+        "answer": answer,
+    }
+
+    for field in (
+        "requested_posts",
+        "requested_start_time",
+        "requested_end_time",
+        "posts_scanned",
+        "start_boundary_crossed",
+        "history_exhausted",
+        "coverage_complete",
+        "reached_start_boundary",
+        "scan_limit_reached",
+        "result_limit_reached",
+    ):
+        if field in corpus:
+            result[field] = corpus[field]
+
+    return result
+
+
 def analyze_account_corpus(
     username,
     question,
@@ -265,40 +328,9 @@ def analyze_account_corpus(
             limit,
         )
 
-    if not corpus["posts"]:
-        raise CorpusAnalyzerError(
-            f"No authored posts were retrieved for @{username}."
-        )
-
-    batched = build_corpus_batches(
+    return analyze_corpus(
         corpus,
-        batch_size=batch_size,
-    )
-
-    summaries = analyze_batches(
-        batched,
         question,
+        batch_size=batch_size,
         progress=progress,
     )
-
-    answer = synthesize_analysis(
-        account=corpus["account"],
-        question=question,
-        retrieved_posts=corpus["retrieved_posts"],
-        newest_post=corpus["posts"][0],
-        oldest_post=corpus["posts"][-1],
-        batch_summaries=summaries,
-        progress=progress,
-    )
-
-    return {
-        "source": corpus["source"],
-        "account": corpus["account"],
-        "requested_posts": corpus["requested_posts"],
-        "retrieved_posts": corpus["retrieved_posts"],
-        "batch_count": batched["batch_count"],
-        "newest_post_date": corpus["posts"][0].get("created"),
-        "oldest_post_date": corpus["posts"][-1].get("created"),
-        "batch_summaries": summaries,
-        "answer": answer,
-    }
