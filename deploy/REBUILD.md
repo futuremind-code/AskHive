@@ -6,7 +6,7 @@ This directory preserves sanitized machine-level configuration needed to rebuild
 
 - FastAPI/Uvicorn runs in the Ubuntu VM on 127.0.0.1:8000.
 - Caddy provides public HTTPS for askhive.duckdns.org.
-- Ollama runs on the Windows host at 192.168.1.213:11434.
+- Ollama runs on the Windows host at <OLLAMA_HOST_IP>:11434.
 - Model: qwen3:8b.
 - Tested context: 4096.
 - systemd service: askhive.service.
