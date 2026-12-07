@@ -161,4 +161,6 @@ When contributing:
 
 ## License
 
-An open-source license will be selected before the repository is publicly released.
+Ask Hive is open-source software licensed under the MIT License.
+
+Copyright (c) 2026 Jacob Donahue. See `LICENSE` for the full license text.
