@@ -1,0 +1,19 @@
+[Unit]
+Description=Ask Hive web application
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=jacobdev
+Group=jacobdev
+WorkingDirectory=/home/jacobdev/AskHive
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/jacobdev/AskHive/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGTERM
+
+[Install]
+WantedBy=multi-user.target

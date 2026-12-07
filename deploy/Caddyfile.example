@@ -1,0 +1,30 @@
+# Sanitized Ask Hive Caddy configuration.
+#
+# This repository copy intentionally excludes unrelated site blocks.
+# Install or merge it into /etc/caddy/Caddyfile during recovery.
+# Validate before reloading Caddy.
+{
+	servers {
+		protocols h1 h2
+	}
+}
+
+askhive.duckdns.org {
+	log {
+		output file /var/log/caddy/askhive-access.log {
+			roll_size 10MiB
+			roll_keep 10
+			roll_keep_for 720h
+		}
+		format json
+	}
+
+	route {
+		@blocked_secrets {
+			path_regexp sensitive (?i)(^|/)(\.aws|\.git|\.svn|\.hg)(/|$)|(^|/)(\.env($|\.)|\.npmrc$|\.netrc$|wp-config\.php($|\.)|firebase-adminsdk.*\.json$|aws-exports\.js$|serverless\.ya?ml$|vercel\.json$|token\.json$|env\.(js|json)$|web\.config$|instance/config\.py$)|(^|/)(phpinfo|php-info|phpversion|_phpinfo|old_phpinfo|server-info|server-status|pinfo|debug|info|php|pi|i|p)\.php($|\.)|(^|/)(service-account|sa|gcp-key|gcp-credentials|gcp-sa|credentials|google-credentials|google-key|application_default_credentials|key|keyfile|firebase-key)\.json$|^/\.config/gcloud/application_default_credentials\.json$|^/(actuator/(env|heapdump)|graphql|swagger\.json|_environment)$
+		}
+
+		respond @blocked_secrets 404
+		reverse_proxy 127.0.0.1:8000
+	}
+}
