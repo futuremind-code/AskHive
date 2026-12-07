@@ -4,3 +4,27 @@ __pycache__/
 .env
 .env.*
 !.env.example
+
+# Runtime data
+*.log
+*.db
+*.sqlite
+*.sqlite3
+
+# Backups and temporary files
+*.bak
+*.backup
+*.tmp
+*~
+*.before-*
+
+# Editor / OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Test / Python caches
+.pytest_cache/
+.coverage
+htmlcov/
