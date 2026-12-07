@@ -9,6 +9,8 @@ from app.protocol_knowledge import (
     get_hive_protocol_knowledge,
     list_hive_protocol_topics,
     render_evidence_statements,
+    required_evidence_coverage,
+    validate_evidence_coverage,
     validate_evidence_ids,
     valid_evidence_ids,
 )
@@ -182,6 +184,66 @@ class ProtocolKnowledgeTests(unittest.TestCase):
             list_hive_protocol_topics(),
             ["witnesses"],
         )
+
+
+    def test_broad_witness_question_requires_all_aspects(self):
+        coverage = required_evidence_coverage(
+            "witnesses",
+            (
+                "Explain Hive witnesses, witness voting, "
+                "block production, and governance."
+            ),
+        )
+
+        self.assertEqual(
+            coverage,
+            {
+                "witnesses": ["P1", "P2"],
+                "witness voting": ["P4", "P7"],
+                "block production": ["P5"],
+                "governance": ["P3", "P6"],
+            },
+        )
+
+    def test_narrow_block_question_requires_only_block_evidence(self):
+        coverage = required_evidence_coverage(
+            "witnesses",
+            "How does Hive block production work?",
+        )
+
+        self.assertEqual(
+            coverage,
+            {
+                "block production": ["P5"],
+            },
+        )
+
+    def test_complete_selection_passes_coverage_validation(self):
+        coverage = validate_evidence_coverage(
+            "witnesses",
+            (
+                "Explain Hive witnesses, witness voting, "
+                "block production, and governance."
+            ),
+            ["P1", "P2", "P3", "P4", "P5", "P6", "P7"],
+        )
+
+        self.assertIn("governance", coverage)
+        self.assertIn("witness voting", coverage)
+
+    def test_incomplete_selection_fails_coverage_validation(self):
+        with self.assertRaisesRegex(
+            InvalidEvidenceSelection,
+            r"governance: P3, P6",
+        ):
+            validate_evidence_coverage(
+                "witnesses",
+                (
+                    "Explain Hive witnesses, witness voting, "
+                    "block production, and governance."
+                ),
+                ["P1", "P2", "P4", "P5", "P7"],
+            )
 
 
 if __name__ == "__main__":

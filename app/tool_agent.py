@@ -23,6 +23,7 @@ from app.protocol_knowledge import (
     InvalidEvidenceSelection,
     ProtocolTopicNotFound,
     get_hive_protocol_knowledge,
+    validate_evidence_coverage,
 )
 from app.protocol_presenter import render_protocol_answer
 
@@ -357,6 +358,39 @@ class OllamaToolTransport:
         return data
 
 
+
+def _canonicalize_protocol_topic(topic: str) -> str:
+    if not isinstance(topic, str):
+        raise ToolAgentRoutingError(
+            "Protocol topic must be a string."
+        )
+
+    normalized = " ".join(
+        topic.strip().lower().replace("-", " ").split()
+    )
+
+    if not normalized:
+        raise ToolAgentRoutingError(
+            "Protocol topic is empty."
+        )
+
+    witness_terms = (
+        "witness",
+        "witness voting",
+        "block production",
+        "governance",
+        "delegated proof of stake",
+        "dpos",
+    )
+
+    if any(term in normalized for term in witness_terms):
+        return "witnesses"
+
+    raise ToolAgentRoutingError(
+        f"Unsupported protocol topic: {topic}"
+    )
+
+
 class ToolAgent:
     def __init__(
         self,
@@ -414,7 +448,13 @@ class ToolAgent:
                     "Protocol topic must be a string."
                 )
 
-            return get_hive_protocol_knowledge(topic), None
+            canonical_topic = _canonicalize_protocol_topic(
+                topic
+            )
+
+            return get_hive_protocol_knowledge(
+                canonical_topic
+            ), None
 
         raise ToolAgentRoutingError(
             f"Unknown tool requested: {name}"
@@ -441,50 +481,88 @@ class ToolAgent:
             },
         ]
 
-        response = self.transport.chat(
-            selector_messages,
-            response_format=PROTOCOL_SELECTION_SCHEMA,
+        for attempt in range(2):
+            response = self.transport.chat(
+                selector_messages,
+                response_format=PROTOCOL_SELECTION_SCHEMA,
+            )
+
+            message = _extract_message(response)
+            content = message.get("content")
+
+            if not isinstance(content, str) or not content.strip():
+                raise ToolAgentEvidenceError(
+                    "Model returned no evidence selection."
+                )
+
+            try:
+                selection = json.loads(content)
+            except json.JSONDecodeError as exc:
+                raise ToolAgentEvidenceError(
+                    "Model returned invalid evidence-selection JSON."
+                ) from exc
+
+            if not isinstance(selection, dict):
+                raise ToolAgentEvidenceError(
+                    "Evidence selection must be an object."
+                )
+
+            topic = selection.get("topic")
+            evidence_ids = selection.get("evidence_ids")
+            limitation_ids = selection.get("limitations")
+
+            try:
+                validate_evidence_coverage(
+                    topic,
+                    user_message,
+                    evidence_ids,
+                )
+
+                return render_protocol_answer(
+                    topic,
+                    evidence_ids,
+                    limitation_ids,
+                )
+
+            except InvalidEvidenceSelection as exc:
+                is_incomplete_coverage = str(exc).startswith(
+                    "Incomplete evidence coverage:"
+                )
+
+                if attempt == 0 and is_incomplete_coverage:
+                    selector_messages.append({
+                        "role": "assistant",
+                        "content": content,
+                    })
+                    selector_messages.append({
+                        "role": "user",
+                        "content": (
+                            "Your evidence selection was incomplete.\n"
+                            f"VALIDATION ERROR: {exc}\n\n"
+                            "Return one corrected JSON object using only "
+                            "valid IDs from the evidence contract. Include "
+                            "all evidence IDs required for every requested "
+                            "aspect. Do not write prose."
+                        ),
+                    })
+                    continue
+
+                raise ToolAgentEvidenceError(
+                    "Model selected invalid protocol evidence."
+                ) from exc
+
+            except (
+                ProtocolTopicNotFound,
+                TypeError,
+                ValueError,
+            ) as exc:
+                raise ToolAgentEvidenceError(
+                    "Model selected invalid protocol evidence."
+                ) from exc
+
+        raise ToolAgentEvidenceError(
+            "Model did not produce complete protocol evidence."
         )
-
-        message = _extract_message(response)
-        content = message.get("content")
-
-        if not isinstance(content, str) or not content.strip():
-            raise ToolAgentEvidenceError(
-                "Model returned no evidence selection."
-            )
-
-        try:
-            selection = json.loads(content)
-        except json.JSONDecodeError as exc:
-            raise ToolAgentEvidenceError(
-                "Model returned invalid evidence-selection JSON."
-            ) from exc
-
-        if not isinstance(selection, dict):
-            raise ToolAgentEvidenceError(
-                "Evidence selection must be an object."
-            )
-
-        topic = selection.get("topic")
-        evidence_ids = selection.get("evidence_ids")
-        limitation_ids = selection.get("limitations")
-
-        try:
-            return render_protocol_answer(
-                topic,
-                evidence_ids,
-                limitation_ids,
-            )
-        except (
-            InvalidEvidenceSelection,
-            ProtocolTopicNotFound,
-            TypeError,
-            ValueError,
-        ) as exc:
-            raise ToolAgentEvidenceError(
-                "Model selected invalid protocol evidence."
-            ) from exc
 
     def _render_general_result(
         self,

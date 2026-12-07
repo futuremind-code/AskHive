@@ -152,7 +152,7 @@ class ToolAgentTests(unittest.TestCase):
 
         selection = {
             "topic": "witnesses",
-            "evidence_ids": ["P1", "P3", "P5"],
+            "evidence_ids": ["P1", "P2", "P5"],
             "limitations": ["U1", "U2"],
         }
 
@@ -312,6 +312,253 @@ class ToolAgentTests(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             ToolAgent(transport=transport).answer("   ")
+
+
+    @patch("app.tool_agent.get_hive_protocol_knowledge")
+    def test_incomplete_broad_protocol_selection_fails_closed(
+        self,
+        mock_protocol,
+    ):
+        from app.protocol_knowledge import (
+            get_hive_protocol_knowledge,
+        )
+
+        real_get = get_hive_protocol_knowledge
+        mock_protocol.side_effect = lambda topic: real_get(topic)
+
+        incomplete_selection = {
+            "topic": "witnesses",
+            "evidence_ids": ["P1", "P2", "P4", "P5", "P7"],
+            "limitations": ["U1"],
+        }
+
+        transport = ScriptedTransport([
+            tool_response(
+                "get_hive_protocol_facts",
+                {"topic": "witnesses"},
+            ),
+            text_response(
+                json.dumps(incomplete_selection)
+            ),
+            text_response(
+                json.dumps(incomplete_selection)
+            ),
+        ])
+
+        with self.assertRaisesRegex(
+            ToolAgentEvidenceError,
+            "invalid protocol evidence",
+        ):
+            ToolAgent(transport=transport).answer(
+                "Explain Hive witnesses, witness voting, "
+                "block production, and governance."
+            )
+
+
+    @patch("app.tool_agent.get_hive_protocol_knowledge")
+    def test_incomplete_selection_succeeds_after_one_retry(
+        self,
+        mock_protocol,
+    ):
+        from app.protocol_knowledge import (
+            get_hive_protocol_knowledge,
+        )
+
+        real_get = get_hive_protocol_knowledge
+        mock_protocol.side_effect = lambda topic: real_get(topic)
+
+        incomplete = {
+            "topic": "witnesses",
+            "evidence_ids": ["P1", "P2", "P4", "P5", "P7"],
+            "limitations": ["U1"],
+        }
+        complete = {
+            "topic": "witnesses",
+            "evidence_ids": [
+                "P1",
+                "P2",
+                "P3",
+                "P4",
+                "P5",
+                "P6",
+                "P7",
+            ],
+            "limitations": ["U1", "U2", "U3", "U4"],
+        }
+
+        transport = ScriptedTransport([
+            tool_response(
+                "get_hive_protocol_facts",
+                {"topic": "witnesses"},
+            ),
+            text_response(json.dumps(incomplete)),
+            text_response(json.dumps(complete)),
+        ])
+
+        result = ToolAgent(transport=transport).answer(
+            "Explain Hive witnesses, witness voting, "
+            "block production, and governance."
+        )
+
+        self.assertTrue(result.grounded)
+        self.assertIn(
+            "Delegated Proof of Stake",
+            result.answer,
+        )
+        self.assertIn(
+            "staked HIVE is used to vote on governance",
+            result.answer,
+        )
+        self.assertEqual(len(transport.calls), 3)
+
+        retry_message = (
+            transport.calls[2]["messages"][-1]["content"]
+        )
+
+        self.assertIn(
+            "governance: P3, P6",
+            retry_message,
+        )
+
+    @patch("app.tool_agent.get_hive_protocol_knowledge")
+    def test_incomplete_retry_fails_closed(
+        self,
+        mock_protocol,
+    ):
+        from app.protocol_knowledge import (
+            get_hive_protocol_knowledge,
+        )
+
+        real_get = get_hive_protocol_knowledge
+        mock_protocol.side_effect = lambda topic: real_get(topic)
+
+        incomplete = {
+            "topic": "witnesses",
+            "evidence_ids": ["P1", "P2", "P4", "P5", "P7"],
+            "limitations": [],
+        }
+
+        transport = ScriptedTransport([
+            tool_response(
+                "get_hive_protocol_facts",
+                {"topic": "witnesses"},
+            ),
+            text_response(json.dumps(incomplete)),
+            text_response(json.dumps(incomplete)),
+        ])
+
+        with self.assertRaises(
+            ToolAgentEvidenceError
+        ):
+            ToolAgent(transport=transport).answer(
+                "Explain Hive witnesses, witness voting, "
+                "block production, and governance."
+            )
+
+        self.assertEqual(len(transport.calls), 3)
+
+    @patch("app.tool_agent.get_hive_protocol_knowledge")
+    def test_invented_evidence_id_on_retry_fails_closed(
+        self,
+        mock_protocol,
+    ):
+        from app.protocol_knowledge import (
+            get_hive_protocol_knowledge,
+        )
+
+        real_get = get_hive_protocol_knowledge
+        mock_protocol.side_effect = lambda topic: real_get(topic)
+
+        incomplete = {
+            "topic": "witnesses",
+            "evidence_ids": ["P1", "P2", "P4", "P5", "P7"],
+            "limitations": [],
+        }
+        invented = {
+            "topic": "witnesses",
+            "evidence_ids": [
+                "P1",
+                "P2",
+                "P3",
+                "P4",
+                "P5",
+                "P6",
+                "P7",
+                "P999",
+            ],
+            "limitations": [],
+        }
+
+        transport = ScriptedTransport([
+            tool_response(
+                "get_hive_protocol_facts",
+                {"topic": "witnesses"},
+            ),
+            text_response(json.dumps(incomplete)),
+            text_response(json.dumps(invented)),
+        ])
+
+        with self.assertRaises(
+            ToolAgentEvidenceError
+        ):
+            ToolAgent(transport=transport).answer(
+                "Explain Hive witnesses, witness voting, "
+                "block production, and governance."
+            )
+
+        self.assertEqual(len(transport.calls), 3)
+
+    @patch("app.tool_agent.get_hive_protocol_knowledge")
+    def test_protocol_selector_permits_only_one_retry(
+        self,
+        mock_protocol,
+    ):
+        from app.protocol_knowledge import (
+            get_hive_protocol_knowledge,
+        )
+
+        real_get = get_hive_protocol_knowledge
+        mock_protocol.side_effect = lambda topic: real_get(topic)
+
+        incomplete = {
+            "topic": "witnesses",
+            "evidence_ids": ["P1", "P2", "P4", "P5", "P7"],
+            "limitations": [],
+        }
+        complete = {
+            "topic": "witnesses",
+            "evidence_ids": [
+                "P1",
+                "P2",
+                "P3",
+                "P4",
+                "P5",
+                "P6",
+                "P7",
+            ],
+            "limitations": [],
+        }
+
+        transport = ScriptedTransport([
+            tool_response(
+                "get_hive_protocol_facts",
+                {"topic": "witnesses"},
+            ),
+            text_response(json.dumps(incomplete)),
+            text_response(json.dumps(incomplete)),
+            text_response(json.dumps(complete)),
+        ])
+
+        with self.assertRaises(
+            ToolAgentEvidenceError
+        ):
+            ToolAgent(transport=transport).answer(
+                "Explain Hive witnesses, witness voting, "
+                "block production, and governance."
+            )
+
+        self.assertEqual(len(transport.calls), 3)
+        self.assertEqual(len(transport.responses), 1)
 
 
 if __name__ == "__main__":

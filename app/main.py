@@ -20,6 +20,11 @@ from app.hive import (
 )
 from app.llm import LLMError, generate
 from app.post_search import search_account_posts
+from app.tool_agent import (
+    ToolAgent,
+    ToolAgentError,
+    ToolAgentResult,
+)
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -84,6 +89,7 @@ POST_COUNT_PATTERN = re.compile(
 
 _sessions = {}
 _sessions_lock = threading.Lock()
+_tool_agent = ToolAgent()
 
 app = FastAPI(
     title="Ask Hive",
@@ -363,10 +369,46 @@ def chat(request: ChatRequest):
             }
 
     try:
-        answer = generate(message, evidence=evidence)
+        if evidence is not None:
+            answer = generate(message, evidence=evidence)
+
+            result = ToolAgentResult(
+                answer=answer,
+                grounded=True,
+                retrieval_type=retrieval_type,
+                tools_used=(),
+                account=username,
+            )
+        else:
+            result = _tool_agent.answer(message)
+    except HiveUnavailable:
+        return {
+            "status": "error",
+            "grounded": False,
+            "answer": (
+                "Ask Hive could not reach the Hive blockchain "
+                "right now. Please try again shortly."
+            ),
+        }
+    except HiveAccountNotFound:
+        return {
+            "status": "ok",
+            "grounded": True,
+            "answer": "I could not find that Hive account.",
+        }
+    except (HiveError, ToolAgentError, ValueError):
+        return {
+            "status": "error",
+            "grounded": False,
+            "answer": (
+                "Ask Hive could not complete that grounded "
+                "request right now."
+            ),
+        }
     except LLMError:
         return {
             "status": "error",
+            "grounded": False,
             "answer": (
                 "Ask Hive's local AI is temporarily unavailable. "
                 "Please try again shortly."
@@ -375,6 +417,7 @@ def chat(request: ChatRequest):
     except Exception:
         return {
             "status": "error",
+            "grounded": False,
             "answer": (
                 "Ask Hive encountered an unexpected error. "
                 "Please try again shortly."
@@ -383,10 +426,11 @@ def chat(request: ChatRequest):
 
     return {
         "status": "ok",
-        "grounded": evidence is not None,
-        "account": username,
-        "retrieval_type": retrieval_type,
-        "answer": answer,
+        "grounded": result.grounded,
+        "account": result.account or username,
+        "retrieval_type": result.retrieval_type,
+        "tools_used": list(result.tools_used),
+        "answer": result.answer,
     }
 
 

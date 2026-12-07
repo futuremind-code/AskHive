@@ -270,3 +270,168 @@ def render_evidence_statements(
         }
         for evidence_id in validated
     ]
+
+
+_COVERAGE_RULES = {
+    "witnesses": (
+        {
+            "aspect": "witnesses",
+            "phrases": (
+                "witness",
+                "witnesses",
+            ),
+            "required_evidence_ids": (
+                "P1",
+                "P2",
+            ),
+        },
+        {
+            "aspect": "witness voting",
+            "phrases": (
+                "witness vote",
+                "witness votes",
+                "witness voting",
+                "vote for witnesses",
+                "voting for witnesses",
+            ),
+            "required_evidence_ids": (
+                "P4",
+                "P7",
+            ),
+        },
+        {
+            "aspect": "block production",
+            "phrases": (
+                "block production",
+                "block producer",
+                "block producers",
+                "produce blocks",
+                "producing blocks",
+            ),
+            "required_evidence_ids": (
+                "P5",
+            ),
+        },
+        {
+            "aspect": "governance",
+            "phrases": (
+                "governance",
+                "governed",
+            ),
+            "required_evidence_ids": (
+                "P3",
+                "P6",
+            ),
+        },
+        {
+            "aspect": "delegated proof of stake",
+            "phrases": (
+                "delegated proof of stake",
+                "dpos",
+            ),
+            "required_evidence_ids": (
+                "P3",
+            ),
+        },
+    ),
+}
+
+
+def required_evidence_coverage(
+    topic: str,
+    question: str,
+) -> dict[str, list[str]]:
+    """
+    Return evidence IDs required by concepts explicitly requested.
+
+    Coverage rules are deterministic. Qwen may select evidence IDs, but
+    it may not omit reviewed evidence required for a concept that appears
+    in the user's question.
+    """
+
+    packet = get_hive_protocol_knowledge(topic)
+    canonical_topic = packet["topic"]
+
+    if not isinstance(question, str):
+        raise ValueError("Question must be a string.")
+
+    normalized = " ".join(
+        question.strip().lower().replace("-", " ").split()
+    )
+
+    if not normalized:
+        raise ValueError("Question is empty.")
+
+    rules = _COVERAGE_RULES.get(canonical_topic)
+
+    if rules is None:
+        raise InvalidEvidenceSelection(
+            f"No coverage rules for topic: {canonical_topic}"
+        )
+
+    coverage = {}
+
+    for rule in rules:
+        if any(
+            phrase in normalized
+            for phrase in rule["phrases"]
+        ):
+            coverage[rule["aspect"]] = list(
+                rule["required_evidence_ids"]
+            )
+
+    if not coverage:
+        raise InvalidEvidenceSelection(
+            "The question did not match a supported coverage aspect."
+        )
+
+    return coverage
+
+
+def validate_evidence_coverage(
+    topic: str,
+    question: str,
+    evidence_ids: list[str],
+) -> dict[str, list[str]]:
+    """
+    Validate selected IDs and enforce requested-concept coverage.
+
+    Returns the matched coverage map when complete. Missing evidence
+    fails closed with an error naming the incomplete aspects and IDs.
+    """
+
+    validated = validate_evidence_ids(
+        topic,
+        evidence_ids,
+    )
+
+    coverage = required_evidence_coverage(
+        topic,
+        question,
+    )
+
+    selected = set(validated)
+    missing_by_aspect = {}
+
+    for aspect, required_ids in coverage.items():
+        missing = [
+            evidence_id
+            for evidence_id in required_ids
+            if evidence_id not in selected
+        ]
+
+        if missing:
+            missing_by_aspect[aspect] = missing
+
+    if missing_by_aspect:
+        details = "; ".join(
+            f"{aspect}: {', '.join(missing)}"
+            for aspect, missing in missing_by_aspect.items()
+        )
+
+        raise InvalidEvidenceSelection(
+            "Incomplete evidence coverage: "
+            f"{details}"
+        )
+
+    return coverage
