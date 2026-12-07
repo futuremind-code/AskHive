@@ -18,6 +18,8 @@ def _get_post_page(
     start_author=None,
     start_permlink=None,
 ):
+    limit = max(1, min(int(limit), 20))
+
     params = {
         "sort": "posts",
         "account": username,
@@ -48,7 +50,7 @@ def fetch_account_post_corpus(
 ):
     username = _normalize_username(username)
     limit = max(1, min(int(limit), MAX_POST_LIMIT))
-    page_size = max(1, min(int(page_size), 100))
+    page_size = max(1, min(int(page_size), 20))
 
     posts = []
     seen = set()
@@ -163,4 +165,216 @@ def build_corpus_batches(
         "batch_size": batch_size,
         "batch_count": len(batches),
         "batches": batches,
+    }
+
+
+def _normalize_time_boundary(value, field_name):
+    from datetime import datetime, timezone
+
+    if value is None:
+        return None
+
+    if isinstance(value, datetime):
+        parsed = value
+    elif isinstance(value, str):
+        text = value.strip()
+
+        if not text:
+            raise ValueError(f"{field_name} cannot be empty.")
+
+        if text.endswith("Z"):
+            text = text[:-1] + "+00:00"
+
+        try:
+            parsed = datetime.fromisoformat(text)
+        except ValueError as exc:
+            raise ValueError(
+                f"{field_name} must be an ISO-8601 timestamp."
+            ) from exc
+    else:
+        raise TypeError(
+            f"{field_name} must be a datetime, ISO-8601 string, or None."
+        )
+
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    else:
+        parsed = parsed.astimezone(timezone.utc)
+
+    return parsed
+
+
+def _post_created_time(post):
+    created = post.get("created")
+
+    if not isinstance(created, str) or not created.strip():
+        raise CorpusAnalysisError(
+            "Hive returned a post without a valid created timestamp."
+        )
+
+    return _normalize_time_boundary(
+        created,
+        "post created timestamp",
+    )
+
+
+def fetch_account_posts_by_time(
+    username,
+    start_time=None,
+    end_time=None,
+    max_scan=5000,
+    max_results=500,
+    page_size=100,
+):
+    username = _normalize_username(username)
+    start_time = _normalize_time_boundary(
+        start_time,
+        "start_time",
+    )
+    end_time = _normalize_time_boundary(
+        end_time,
+        "end_time",
+    )
+
+    if start_time and end_time and start_time > end_time:
+        raise ValueError(
+            "start_time must be earlier than or equal to end_time."
+        )
+
+    max_scan = max(1, min(int(max_scan), 20000))
+    max_results = max(1, min(int(max_results), 2000))
+    page_size = max(1, min(int(page_size), 20))
+
+    posts = []
+    seen = set()
+    scanned = 0
+    start_author = None
+    start_permlink = None
+    start_boundary_crossed = start_time is None
+    history_exhausted = False
+    scan_limit_reached = False
+    result_limit_reached = False
+
+    while scanned < max_scan and len(posts) < max_results:
+        request_limit = min(
+            page_size,
+            max_scan - scanned,
+        )
+
+        page = _get_post_page(
+            username,
+            request_limit,
+            start_author=start_author,
+            start_permlink=start_permlink,
+        )
+
+        if not page:
+            history_exhausted = True
+            break
+
+        new_posts = []
+
+        for post in page:
+            key = (
+                post.get("author"),
+                post.get("permlink"),
+            )
+
+            if key in seen:
+                continue
+
+            seen.add(key)
+            new_posts.append(post)
+
+        if not new_posts:
+            break
+
+        crossed_start = False
+
+        for post in new_posts:
+            if scanned >= max_scan:
+                scan_limit_reached = True
+                break
+
+            scanned += 1
+            created = _post_created_time(post)
+
+            if end_time and created > end_time:
+                continue
+
+            if start_time and created < start_time:
+                start_boundary_crossed = True
+                crossed_start = True
+                break
+
+            posts.append(_clean_post(post))
+
+            if len(posts) >= max_results:
+                result_limit_reached = True
+                break
+
+        if crossed_start or result_limit_reached:
+            break
+
+        last_post = page[-1]
+        next_author = last_post.get("author")
+        next_permlink = last_post.get("permlink")
+
+        if not next_author or not next_permlink:
+            history_exhausted = True
+            break
+
+        if (
+            next_author == start_author
+            and next_permlink == start_permlink
+        ):
+            break
+
+        start_author = next_author
+        start_permlink = next_permlink
+
+        if len(page) < request_limit:
+            history_exhausted = True
+            break
+
+    coverage_complete = (
+        start_boundary_crossed
+        or history_exhausted
+    )
+
+    if scanned >= max_scan and not coverage_complete:
+        scan_limit_reached = True
+
+    return {
+        "source": "Hive blockchain public API",
+        "account": username,
+        "requested_start_time": (
+            start_time.isoformat()
+            if start_time
+            else None
+        ),
+        "requested_end_time": (
+            end_time.isoformat()
+            if end_time
+            else None
+        ),
+        "posts_scanned": scanned,
+        "retrieved_posts": len(posts),
+        "start_boundary_crossed": start_boundary_crossed,
+        "history_exhausted": history_exhausted,
+        "coverage_complete": coverage_complete,
+        "reached_start_boundary": coverage_complete,
+        "scan_limit_reached": scan_limit_reached,
+        "result_limit_reached": result_limit_reached,
+        "newest_post_date": (
+            posts[0].get("created")
+            if posts
+            else None
+        ),
+        "oldest_post_date": (
+            posts[-1].get("created")
+            if posts
+            else None
+        ),
+        "posts": posts,
     }
