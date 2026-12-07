@@ -70,7 +70,8 @@ Tool roles:
   witness counts, and the live witness schedule.
 - get_hive_protocol_facts: protocol explanations about witnesses, witness
   voting, block production, governance, Delegated Proof of Stake, Hive Power,
-  VESTS, VESTS conversion, powering up, and powering down.
+  VESTS, VESTS conversion, powering up, powering down, HIVE, HBD, HIVE/HBD
+  conversions, and HBD savings.
 
 Rules:
 - Use get_hive_account for questions about a named Hive account.
@@ -185,7 +186,8 @@ TOOL_SCHEMAS = [
                 "Get the official evidence-ID contract for Hive "
                 "witnesses, witness voting, block production, "
                 "governance, Delegated Proof of Stake, Hive Power, "
-                "VESTS, VESTS conversion, power up, or power down."
+                "VESTS, VESTS conversion, power up, power down, HIVE, "
+                "HBD, HIVE/HBD conversions, or HBD savings."
             ),
             "parameters": {
                 "type": "object",
@@ -378,6 +380,18 @@ def _canonicalize_protocol_topic(topic: str) -> str:
             "Protocol topic is empty."
         )
 
+    hive_hbd_terms = (
+        "hive and hbd",
+        "hive hbd",
+        "hbd",
+        "hive backed dollar",
+        "hbd savings",
+        "hbd interest",
+        "hbd to hive",
+        "hive to hbd",
+        "convert hbd",
+    )
+
     hive_power_terms = (
         "hive power",
         "vests",
@@ -400,6 +414,9 @@ def _canonicalize_protocol_topic(topic: str) -> str:
         "dpos",
     )
 
+    if any(term in normalized for term in hive_hbd_terms):
+        return "hive_hbd"
+
     if any(term in normalized for term in hive_power_terms):
         return "hive_power"
 
@@ -409,6 +426,93 @@ def _canonicalize_protocol_topic(topic: str) -> str:
     raise ToolAgentRoutingError(
         f"Unsupported protocol topic: {topic}"
     )
+
+
+
+def _detect_protocol_topic(message: str) -> str | None:
+    """
+    Detect high-confidence curated protocol topics before model routing.
+
+    This prevents recognized protocol questions from falling through to
+    ungrounded model prose. Ambiguous or unrelated questions return None
+    and continue through the ordinary ToolAgent routing path.
+    """
+
+    if not isinstance(message, str):
+        return None
+
+    normalized = " ".join(
+        message.strip().lower().replace("-", " ").split()
+    )
+
+    if not normalized:
+        return None
+
+    is_witness_question = "witness" in normalized
+    has_live_state_intent = any(
+        term in normalized
+        for term in (
+            "current",
+            "active",
+            "live",
+            "schedule",
+        )
+    )
+
+    if is_witness_question and has_live_state_intent:
+        return None
+
+    # Check HIVE/HBD before other topics because conversion questions may
+    # contain the token HIVE while referring specifically to HBD mechanics.
+    hive_hbd_phrases = (
+        "hive and hbd",
+        "hive hbd",
+        "hive/hbd",
+        "hive backed dollar",
+        "hbd to hive",
+        "hive to hbd",
+        "convert hbd to hive",
+        "convert hive to hbd",
+        "hbd savings",
+        "hbd interest",
+        "savings apr",
+        "savings interest",
+    )
+
+    hive_power_phrases = (
+        "hive power",
+        "vests",
+        "vesting shares",
+        "power up",
+        "powering up",
+        "power down",
+        "powering down",
+        "vests conversion",
+        "convert vests",
+        "convert vesting shares",
+    )
+
+    witness_phrases = (
+        "witness",
+        "witnesses",
+        "witness voting",
+        "block production",
+        "block producer",
+        "block producers",
+        "delegated proof of stake",
+        "dpos",
+    )
+
+    if any(phrase in normalized for phrase in hive_hbd_phrases):
+        return "hive_hbd"
+
+    if any(phrase in normalized for phrase in hive_power_phrases):
+        return "hive_power"
+
+    if any(phrase in normalized for phrase in witness_phrases):
+        return "witnesses"
+
+    return None
 
 
 class ToolAgent:
@@ -622,6 +726,26 @@ class ToolAgent:
 
         if not message:
             raise ValueError("Message is empty.")
+
+        pre_routed_topic = _detect_protocol_topic(message)
+
+        if pre_routed_topic is not None:
+            contract = get_hive_protocol_knowledge(
+                pre_routed_topic
+            )
+
+            answer = self._render_protocol_result(
+                message,
+                contract,
+            )
+
+            return ToolAgentResult(
+                answer=answer,
+                grounded=True,
+                retrieval_type="protocol_evidence_contract",
+                tools_used=("get_hive_protocol_facts",),
+                account=None,
+            )
 
         messages = [
             {

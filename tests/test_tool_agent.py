@@ -37,6 +37,18 @@ class ScriptedTransport:
 
         response = self.responses.pop(0)
 
+        if (
+            response_format is not None
+            and isinstance(response, dict)
+            and response.get("message", {}).get("tool_calls")
+        ):
+            if not self.responses:
+                raise AssertionError(
+                    "No scripted evidence-selection response remains."
+                )
+
+            response = self.responses.pop(0)
+
         if isinstance(response, Exception):
             raise response
 
@@ -409,10 +421,10 @@ class ToolAgentTests(unittest.TestCase):
             "staked HIVE is used to vote on governance",
             result.answer,
         )
-        self.assertEqual(len(transport.calls), 3)
+        self.assertEqual(len(transport.calls), 2)
 
         retry_message = (
-            transport.calls[2]["messages"][-1]["content"]
+            transport.calls[1]["messages"][-1]["content"]
         )
 
         self.assertIn(
@@ -455,7 +467,7 @@ class ToolAgentTests(unittest.TestCase):
                 "block production, and governance."
             )
 
-        self.assertEqual(len(transport.calls), 3)
+        self.assertEqual(len(transport.calls), 2)
 
     @patch("app.tool_agent.get_hive_protocol_knowledge")
     def test_invented_evidence_id_on_retry_fails_closed(
@@ -506,7 +518,7 @@ class ToolAgentTests(unittest.TestCase):
                 "block production, and governance."
             )
 
-        self.assertEqual(len(transport.calls), 3)
+        self.assertEqual(len(transport.calls), 2)
 
     @patch("app.tool_agent.get_hive_protocol_knowledge")
     def test_protocol_selector_permits_only_one_retry(
@@ -557,7 +569,7 @@ class ToolAgentTests(unittest.TestCase):
                 "block production, and governance."
             )
 
-        self.assertEqual(len(transport.calls), 3)
+        self.assertEqual(len(transport.calls), 2)
         self.assertEqual(len(transport.responses), 1)
     @patch("app.tool_agent.get_hive_protocol_knowledge")
     def test_routes_hive_power_protocol_question(

@@ -40,6 +40,24 @@ _SECTION_DEFINITIONS = {
             "evidence_ids": ["HP6"],
         },
     ],
+    "hive_hbd": [
+        {
+            "title": "HIVE and HBD",
+            "evidence_ids": ["HH1", "HH2"],
+        },
+        {
+            "title": "Converting HBD to HIVE",
+            "evidence_ids": ["HH3", "HH4"],
+        },
+        {
+            "title": "Converting HIVE to HBD",
+            "evidence_ids": ["HH5"],
+        },
+        {
+            "title": "HBD savings",
+            "evidence_ids": ["HH6", "HH7"],
+        },
+    ],
 }
 
 

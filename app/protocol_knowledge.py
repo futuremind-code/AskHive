@@ -235,6 +235,111 @@ _HIVE_POWER_UNSUPPORTED = {
 }
 
 
+_HIVE_HBD_SOURCES = {
+    "HHS1": {
+        "title": "Hive Blockchain",
+        "publisher": "Hive",
+        "url": "https://hive.io/",
+    },
+    "HHS2": {
+        "title": "Hive Backed Dollar",
+        "publisher": "Hive",
+        "url": "https://hive.io/hbd/",
+    },
+    "HHS3": {
+        "title": "Convert HIVE to HBD",
+        "publisher": "Hive Developer Portal",
+        "url": (
+            "https://developers.hive.io/tutorials-python/"
+            "convert_hive_to_hbd.html"
+        ),
+    },
+}
+
+
+_HIVE_HBD_EVIDENCE = {
+    "HH1": {
+        "statement": (
+            "Hive describes HIVE as powering the network and "
+            "participation in its dual-coin economy."
+        ),
+        "source_ids": ["HHS1"],
+        "tags": ["hive", "currency", "network"],
+    },
+    "HH2": {
+        "statement": (
+            "HBD is Hive's native stablecoin and is designed to "
+            "track one U.S. dollar."
+        ),
+        "source_ids": ["HHS2"],
+        "tags": ["hbd", "stablecoin", "usd"],
+    },
+    "HH3": {
+        "statement": (
+            "Hive defines separate decentralized conversion "
+            "operations for HBD to HIVE and HIVE to HBD."
+        ),
+        "source_ids": ["HHS2"],
+        "tags": ["hive", "hbd", "conversion"],
+    },
+    "HH4": {
+        "statement": (
+            "An HBD-to-HIVE conversion takes 3.5 days to finalize, "
+            "and its conversion price is based on the median price "
+            "over that period."
+        ),
+        "source_ids": ["HHS2"],
+        "tags": ["hbd-to-hive", "conversion", "timing"],
+    },
+    "HH5": {
+        "statement": (
+            "A HIVE-to-HBD conversion is collateral-based: HBD is "
+            "received immediately while final collateral accounting "
+            "takes 3.5 days."
+        ),
+        "source_ids": ["HHS2", "HHS3"],
+        "tags": ["hive-to-hbd", "conversion", "collateral"],
+    },
+    "HH6": {
+        "statement": (
+            "HBD moved into savings remains in the user's Hive "
+            "account, and a savings withdrawal takes three days."
+        ),
+        "source_ids": ["HHS2"],
+        "tags": ["hbd", "savings", "withdrawal"],
+    },
+    "HH7": {
+        "statement": (
+            "The HBD savings interest rate is variable and is set "
+            "by Hive witnesses."
+        ),
+        "source_ids": ["HHS2"],
+        "tags": ["hbd", "savings", "interest"],
+    },
+}
+
+
+_HIVE_HBD_UNSUPPORTED = {
+    "HB1": (
+        "HBD is designed to track one U.S. dollar; this static "
+        "contract does not guarantee that its market price always "
+        "equals exactly one U.S. dollar."
+    ),
+    "HB2": (
+        "This static evidence contract does not establish a fixed "
+        "current HBD savings interest rate."
+    ),
+    "HB3": (
+        "The evidence contract does not support describing an "
+        "HBD-to-HIVE conversion as instantaneous."
+    ),
+    "HB4": (
+        "The evidence contract does not support describing final "
+        "HIVE-to-HBD collateral settlement as instantaneous."
+    ),
+}
+
+
 _PROTOCOL_TOPICS = {
     "witnesses": {
         "topic": "witnesses",
@@ -251,6 +356,14 @@ _PROTOCOL_TOPICS = {
         "evidence": _HIVE_POWER_EVIDENCE,
         "unsupported_details": _HIVE_POWER_UNSUPPORTED,
         "sources": _HIVE_POWER_SOURCES,
+    },
+    "hive_hbd": {
+        "topic": "hive_hbd",
+        "retrieval_type": "protocol_evidence_contract",
+        "contract_version": EVIDENCE_CONTRACT_VERSION,
+        "evidence": _HIVE_HBD_EVIDENCE,
+        "unsupported_details": _HIVE_HBD_UNSUPPORTED,
+        "sources": _HIVE_HBD_SOURCES,
     },
 }
 
@@ -274,6 +387,15 @@ _TOPIC_ALIASES = {
     "power down": "hive_power",
     "powering down": "hive_power",
     "vests conversion": "hive_power",
+    "hive and hbd": "hive_hbd",
+    "hive hbd": "hive_hbd",
+    "hive_hbd": "hive_hbd",
+    "hbd": "hive_hbd",
+    "hive backed dollar": "hive_hbd",
+    "hbd savings": "hive_hbd",
+    "hbd interest": "hive_hbd",
+    "hbd to hive": "hive_hbd",
+    "hive to hbd": "hive_hbd",
 }
 
 
@@ -500,6 +622,64 @@ _COVERAGE_RULES = {
             ),
             "required_evidence_ids": (
                 "HP6",
+            ),
+        },
+    ),
+    "hive_hbd": (
+        {
+            "aspect": "HIVE and HBD",
+            "phrases": (
+                "hive and hbd",
+                "hive hbd",
+                "what is hive",
+                "what are hive",
+                "what is hbd",
+                "hive backed dollar",
+            ),
+            "required_evidence_ids": (
+                "HH1",
+                "HH2",
+            ),
+        },
+        {
+            "aspect": "HBD to HIVE conversion",
+            "phrases": (
+                "hbd to hive",
+                "convert hbd to hive",
+                "hbd conversion to hive",
+            ),
+            "required_evidence_ids": (
+                "HH2",
+                "HH3",
+                "HH4",
+            ),
+        },
+        {
+            "aspect": "HIVE to HBD conversion",
+            "phrases": (
+                "hive to hbd",
+                "convert hive to hbd",
+                "hive conversion to hbd",
+            ),
+            "required_evidence_ids": (
+                "HH1",
+                "HH2",
+                "HH3",
+                "HH5",
+            ),
+        },
+        {
+            "aspect": "HBD savings",
+            "phrases": (
+                "hbd savings",
+                "hbd interest",
+                "savings apr",
+                "savings interest",
+            ),
+            "required_evidence_ids": (
+                "HH2",
+                "HH6",
+                "HH7",
             ),
         },
     ),

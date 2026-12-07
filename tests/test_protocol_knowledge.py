@@ -182,7 +182,7 @@ class ProtocolKnowledgeTests(unittest.TestCase):
     def test_lists_supported_topics(self):
         self.assertEqual(
             list_hive_protocol_topics(),
-            ["hive_power", "witnesses"],
+            ["hive_hbd", "hive_power", "witnesses"],
         )
 
 
