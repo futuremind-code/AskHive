@@ -22,6 +22,24 @@ _SECTION_DEFINITIONS = {
             "evidence_ids": ["P6", "P7"],
         },
     ],
+    "hive_power": [
+        {
+            "title": "Hive Power and VESTS",
+            "evidence_ids": ["HP1", "HP2"],
+        },
+        {
+            "title": "Powering up",
+            "evidence_ids": ["HP3"],
+        },
+        {
+            "title": "Converting VESTS",
+            "evidence_ids": ["HP4", "HP5"],
+        },
+        {
+            "title": "Powering down",
+            "evidence_ids": ["HP6"],
+        },
+    ],
 }
 
 

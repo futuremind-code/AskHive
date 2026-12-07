@@ -130,6 +130,111 @@ _UNSUPPORTED_DETAILS = {
 }
 
 
+_HIVE_POWER_SOURCES = {
+    "HS1": {
+        "title": "Hive Developer Glossary",
+        "publisher": "Hive Developer Portal",
+        "url": "https://developers.hive.io/glossary/",
+    },
+    "HS2": {
+        "title": "Converting VESTS to HIVE",
+        "publisher": "Hive Developer Portal",
+        "url": (
+            "https://developers.hive.io/tutorials-recipes/"
+            "vest-to-hive.html"
+        ),
+    },
+    "HS3": {
+        "title": "Power Up Hive",
+        "publisher": "Hive Developer Portal",
+        "url": (
+            "https://developers.hive.io/tutorials-python/"
+            "power_up_hive.html"
+        ),
+    },
+    "HS4": {
+        "title": "Power Down",
+        "publisher": "Hive Developer Portal",
+        "url": (
+            "https://developers.hive.io/tutorials-python/"
+            "power_down.html"
+        ),
+    },
+}
+
+
+_HIVE_POWER_EVIDENCE = {
+    "HP1": {
+        "statement": (
+            "VESTS are the fundamental accounting unit from which "
+            "Hive Power is derived."
+        ),
+        "source_ids": ["HS1"],
+        "tags": ["vests", "hive-power"],
+    },
+    "HP2": {
+        "statement": (
+            "Hive Power is the locked form of HIVE that gives an "
+            "account influence on Hive."
+        ),
+        "source_ids": ["HS1"],
+        "tags": ["hive-power", "influence"],
+    },
+    "HP3": {
+        "statement": (
+            "Powering up converts HIVE into Hive Power."
+        ),
+        "source_ids": ["HS3"],
+        "tags": ["hive-power", "power-up"],
+    },
+    "HP4": {
+        "statement": (
+            "Converting VESTS to HIVE or Hive Power requires current "
+            "dynamic global properties from the Hive blockchain."
+        ),
+        "source_ids": ["HS2"],
+        "tags": ["vests", "conversion", "live-state"],
+    },
+    "HP5": {
+        "statement": (
+            "The documented VESTS conversion multiplies the VESTS "
+            "amount by total_vesting_fund_hive and divides by "
+            "total_vesting_shares."
+        ),
+        "source_ids": ["HS2"],
+        "tags": ["vests", "conversion", "formula"],
+    },
+    "HP6": {
+        "statement": (
+            "A power down converts Hive Power in 13 equal weekly "
+            "portions, with the first portion available one week "
+            "after the power down begins."
+        ),
+        "source_ids": ["HS4"],
+        "tags": ["hive-power", "power-down"],
+    },
+}
+
+
+_HIVE_POWER_UNSUPPORTED = {
+    "HU1": (
+        "Raw VESTS are not numerically equal to Hive Power."
+    ),
+    "HU2": (
+        "The evidence contract does not support a fixed permanent "
+        "VESTS-to-Hive-Power conversion ratio."
+    ),
+    "HU3": (
+        "An account's VESTS should not be converted without current "
+        "dynamic global properties from the Hive blockchain."
+    ),
+    "HU4": (
+        "The evidence contract does not establish that powering down "
+        "makes the complete liquid HIVE amount available immediately."
+    ),
+}
+
+
 _PROTOCOL_TOPICS = {
     "witnesses": {
         "topic": "witnesses",
@@ -138,6 +243,14 @@ _PROTOCOL_TOPICS = {
         "evidence": _WITNESS_EVIDENCE,
         "unsupported_details": _UNSUPPORTED_DETAILS,
         "sources": _SOURCES,
+    },
+    "hive_power": {
+        "topic": "hive_power",
+        "retrieval_type": "protocol_evidence_contract",
+        "contract_version": EVIDENCE_CONTRACT_VERSION,
+        "evidence": _HIVE_POWER_EVIDENCE,
+        "unsupported_details": _HIVE_POWER_UNSUPPORTED,
+        "sources": _HIVE_POWER_SOURCES,
     },
 }
 
@@ -152,6 +265,15 @@ _TOPIC_ALIASES = {
     "governance": "witnesses",
     "delegated proof of stake": "witnesses",
     "dpos": "witnesses",
+    "hive power": "hive_power",
+    "hive_power": "hive_power",
+    "vests": "hive_power",
+    "vesting shares": "hive_power",
+    "power up": "hive_power",
+    "powering up": "hive_power",
+    "power down": "hive_power",
+    "powering down": "hive_power",
+    "vests conversion": "hive_power",
 }
 
 
@@ -331,6 +453,53 @@ _COVERAGE_RULES = {
             ),
             "required_evidence_ids": (
                 "P3",
+            ),
+        },
+    ),
+    "hive_power": (
+        {
+            "aspect": "Hive Power and VESTS",
+            "phrases": (
+                "hive power",
+                "vests",
+                "vesting shares",
+            ),
+            "required_evidence_ids": (
+                "HP1",
+                "HP2",
+            ),
+        },
+        {
+            "aspect": "power up",
+            "phrases": (
+                "power up",
+                "powering up",
+            ),
+            "required_evidence_ids": (
+                "HP3",
+            ),
+        },
+        {
+            "aspect": "VESTS conversion",
+            "phrases": (
+                "convert vests",
+                "vests conversion",
+                "convert vesting shares",
+                "how much hive power",
+            ),
+            "required_evidence_ids": (
+                "HP4",
+                "HP5",
+            ),
+        },
+        {
+            "aspect": "power down",
+            "phrases": (
+                "power down",
+                "powering down",
+            ),
+            "required_evidence_ids": (
+                "HP6",
             ),
         },
     ),

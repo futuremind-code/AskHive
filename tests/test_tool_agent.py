@@ -559,6 +559,137 @@ class ToolAgentTests(unittest.TestCase):
 
         self.assertEqual(len(transport.calls), 3)
         self.assertEqual(len(transport.responses), 1)
+    @patch("app.tool_agent.get_hive_protocol_knowledge")
+    def test_routes_hive_power_protocol_question(
+        self,
+        mock_protocol,
+    ):
+        from app.protocol_knowledge import get_hive_protocol_knowledge
+
+        real_get = get_hive_protocol_knowledge
+        mock_protocol.side_effect = lambda topic: real_get(topic)
+
+        selection = {
+            "topic": "hive_power",
+            "evidence_ids": ["HP1", "HP2"],
+            "limitations": ["HU1"],
+        }
+
+        transport = ScriptedTransport([
+            tool_response(
+                "get_hive_protocol_facts",
+                {"topic": "Hive Power"},
+            ),
+            text_response(json.dumps(selection)),
+        ])
+
+        result = ToolAgent(transport=transport).answer(
+            "What is Hive Power?"
+        )
+
+        mock_protocol.assert_called_once_with("hive_power")
+        self.assertTrue(result.grounded)
+        self.assertEqual(
+            result.retrieval_type,
+            "protocol_evidence_contract",
+        )
+        self.assertIn(
+            "VESTS are the fundamental accounting unit",
+            result.answer,
+        )
+        self.assertIn(
+            "locked form of HIVE",
+            result.answer,
+        )
+
+    @patch("app.tool_agent.get_hive_protocol_knowledge")
+    def test_routes_vests_conversion_question(
+        self,
+        mock_protocol,
+    ):
+        from app.protocol_knowledge import get_hive_protocol_knowledge
+
+        real_get = get_hive_protocol_knowledge
+        mock_protocol.side_effect = lambda topic: real_get(topic)
+
+        selection = {
+            "topic": "hive_power",
+            "evidence_ids": [
+                "HP1",
+                "HP2",
+                "HP4",
+                "HP5",
+            ],
+            "limitations": [
+                "HU1",
+                "HU2",
+                "HU3",
+            ],
+        }
+
+        transport = ScriptedTransport([
+            tool_response(
+                "get_hive_protocol_facts",
+                {"topic": "VESTS conversion"},
+            ),
+            text_response(json.dumps(selection)),
+        ])
+
+        result = ToolAgent(transport=transport).answer(
+            "How do I convert VESTS to Hive Power?"
+        )
+
+        self.assertTrue(result.grounded)
+        self.assertIn(
+            "total_vesting_fund_hive",
+            result.answer,
+        )
+        self.assertIn(
+            "total_vesting_shares",
+            result.answer,
+        )
+        self.assertIn(
+            "does not support a fixed permanent",
+            result.answer,
+        )
+
+    @patch("app.tool_agent.get_hive_protocol_knowledge")
+    def test_routes_power_down_question(
+        self,
+        mock_protocol,
+    ):
+        from app.protocol_knowledge import get_hive_protocol_knowledge
+
+        real_get = get_hive_protocol_knowledge
+        mock_protocol.side_effect = lambda topic: real_get(topic)
+
+        selection = {
+            "topic": "hive_power",
+            "evidence_ids": ["HP6"],
+            "limitations": ["HU4"],
+        }
+
+        transport = ScriptedTransport([
+            tool_response(
+                "get_hive_protocol_facts",
+                {"topic": "power down"},
+            ),
+            text_response(json.dumps(selection)),
+        ])
+
+        result = ToolAgent(transport=transport).answer(
+            "What happens when I power down?"
+        )
+
+        self.assertTrue(result.grounded)
+        self.assertIn(
+            "13 equal weekly portions",
+            result.answer,
+        )
+        self.assertIn(
+            "first portion available one week",
+            result.answer,
+        )
 
 
 if __name__ == "__main__":

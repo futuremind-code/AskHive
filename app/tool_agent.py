@@ -69,7 +69,8 @@ Tool roles:
 - get_current_hive_witness_state: current active witnesses, current witness,
   witness counts, and the live witness schedule.
 - get_hive_protocol_facts: protocol explanations about witnesses, witness
-  voting, block production, governance, and Delegated Proof of Stake.
+  voting, block production, governance, Delegated Proof of Stake, Hive Power,
+  VESTS, VESTS conversion, powering up, and powering down.
 
 Rules:
 - Use get_hive_account for questions about a named Hive account.
@@ -95,8 +96,10 @@ Rules:
 PROTOCOL_SELECTOR_SYSTEM_PROMPT = """
 You are an evidence selector, not a free-form protocol author.
 
-Return only one JSON object with this exact shape:
-{"topic":"witnesses","evidence_ids":["P1"],"limitations":["U1"]}
+Return only one JSON object with this shape:
+{"topic":"<contract topic>","evidence_ids":["<valid evidence ID>"],"limitations":["<valid limitation ID>"]}
+
+Use the exact topic value supplied by the evidence contract.
 
 Rules:
 - evidence_ids may contain only P-IDs present in the supplied contract.
@@ -181,7 +184,8 @@ TOOL_SCHEMAS = [
             "description": (
                 "Get the official evidence-ID contract for Hive "
                 "witnesses, witness voting, block production, "
-                "governance, or Delegated Proof of Stake."
+                "governance, Delegated Proof of Stake, Hive Power, "
+                "VESTS, VESTS conversion, power up, or power down."
             ),
             "parameters": {
                 "type": "object",
@@ -374,6 +378,19 @@ def _canonicalize_protocol_topic(topic: str) -> str:
             "Protocol topic is empty."
         )
 
+    hive_power_terms = (
+        "hive power",
+        "vests",
+        "vesting shares",
+        "power up",
+        "powering up",
+        "power down",
+        "powering down",
+        "vests conversion",
+        "convert vests",
+        "convert vesting shares",
+    )
+
     witness_terms = (
         "witness",
         "witness voting",
@@ -382,6 +399,9 @@ def _canonicalize_protocol_topic(topic: str) -> str:
         "delegated proof of stake",
         "dpos",
     )
+
+    if any(term in normalized for term in hive_power_terms):
+        return "hive_power"
 
     if any(term in normalized for term in witness_terms):
         return "witnesses"
