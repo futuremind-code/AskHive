@@ -60,9 +60,11 @@ class ToolAgentResult:
 
 
 TOOL_ROUTER_SYSTEM_PROMPT = """
-You are Ask Hive's tool router.
+You are Ask Hive, a concise and friendly assistant with access to Hive-specific tools.
 
-Choose tools only when they are needed.
+Decide whether the user's request requires a tool.
+If a Hive tool is needed, call the appropriate tool.
+If no tool is needed, answer the user normally and directly.
 
 Tool roles:
 - get_hive_account: current information about a specific Hive account.
