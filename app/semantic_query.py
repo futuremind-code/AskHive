@@ -68,6 +68,21 @@ def extract_semantic_concept(message):
         if not concept:
             return None
 
+        timeframe_only = re.fullmatch(
+            r"(?:in|during|from|between|last|this)\s+"
+            r"(?:"
+            r"\d{4}|"
+            r"[a-z]+\s+\d{4}|"
+            r"[a-z]+\s+(?:through|to|and)\s+[a-z]+\s+\d{4}|"
+            r"month|year"
+            r")",
+            concept,
+            re.IGNORECASE,
+        )
+
+        if timeframe_only:
+            return None
+
         return concept
 
     return None

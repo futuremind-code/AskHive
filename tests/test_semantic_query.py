@@ -79,5 +79,13 @@ class SemanticQueryTests(unittest.TestCase):
             extract_semantic_concept(None)
 
 
+    def test_about_followed_only_by_timeframe_has_no_concept(self):
+        self.assertIsNone(
+            extract_semantic_concept(
+                "What did @futuremind post about in January 2025?"
+            )
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2,7 +2,12 @@ import unittest
 from datetime import datetime, timezone
 from unittest.mock import patch
 
-from app.main import ChatRequest, chat, is_account_timeframe_request
+from app.main import (
+    ChatRequest,
+    chat,
+    is_account_semantic_timeframe_request,
+    is_account_timeframe_request,
+)
 
 
 class TimeframeRouteTests(unittest.TestCase):
@@ -207,6 +212,168 @@ class TimeframeRouteTests(unittest.TestCase):
                 "in January 2025."
             ),
             "analysis",
+        )
+
+
+    def test_semantic_timeframe_routes_account_concept_and_time(self):
+        self.assertTrue(
+            is_account_semantic_timeframe_request(
+                (
+                    "What did @futuremind write about software development "
+                    "and artificial intelligence during 2026?"
+                ),
+                "futuremind",
+            )
+        )
+
+    def test_semantic_timeframe_does_not_route_timeframe_only(self):
+        self.assertFalse(
+            is_account_semantic_timeframe_request(
+                "What did @futuremind post during 2026?",
+                "futuremind",
+            )
+        )
+
+    def test_semantic_timeframe_does_not_route_without_timeframe(self):
+        self.assertFalse(
+            is_account_semantic_timeframe_request(
+                "What did @futuremind write about artificial intelligence?",
+                "futuremind",
+            )
+        )
+
+    def test_semantic_timeframe_does_not_route_without_account(self):
+        self.assertFalse(
+            is_account_semantic_timeframe_request(
+                "What posts discussed artificial intelligence during 2026?",
+                None,
+            )
+        )
+
+    def test_semantic_timeframe_does_not_route_non_post_protocol_question(self):
+        self.assertFalse(
+            is_account_semantic_timeframe_request(
+                "What was HBD during 2026?",
+                "futuremind",
+            )
+        )
+
+    def test_deep_timeframe_analysis_without_subject_is_not_semantic(self):
+        self.assertFalse(
+            is_account_semantic_timeframe_request(
+                "Analyze @futuremind's writing during 2026.",
+                "futuremind",
+            )
+        )
+
+
+    def test_chat_semantic_timeframe_route_wins_when_concept_exists(self):
+        evidence = {
+            "source": "Hive blockchain public API",
+            "retrieval_type": "account_timeframe_semantic_search",
+            "account": "futuremind",
+            "timeframe": "during 2026",
+            "semantic_concept": (
+                "software development and artificial intelligence"
+            ),
+            "posts_scanned": 4,
+            "candidate_posts": 3,
+            "coverage_complete": True,
+            "matches_found": 3,
+            "matching_posts": [],
+        }
+
+        question = (
+            "What did @futuremind write about software development "
+            "and artificial intelligence during 2026?"
+        )
+
+        with (
+            patch(
+                "app.main.build_semantic_timeframe_evidence",
+                return_value=evidence,
+            ) as semantic_evidence,
+            patch(
+                "app.main.generate",
+                return_value="Semantic grounded answer",
+            ) as generate,
+            patch(
+                "app.main.analyze_account_timeframe",
+            ) as timeframe_analysis,
+        ):
+            result = chat(
+                ChatRequest(message=question)
+            )
+
+        self.assertEqual(result["status"], "ok")
+        self.assertTrue(result["grounded"])
+        self.assertEqual(
+            result["retrieval_type"],
+            "account_timeframe_semantic_search",
+        )
+        self.assertEqual(
+            result["semantic_concept"],
+            "software development and artificial intelligence",
+        )
+        self.assertEqual(result["matches_found"], 3)
+        self.assertEqual(
+            result["answer"],
+            "Semantic grounded answer",
+        )
+
+        semantic_evidence.assert_called_once_with(
+            "futuremind",
+            question,
+        )
+        generate.assert_called_once_with(
+            question,
+            evidence=evidence,
+        )
+        timeframe_analysis.assert_not_called()
+
+    def test_chat_timeframe_only_question_keeps_existing_route(self):
+        result_packet = {
+            "timeframe_text": "during 2026",
+            "requested_start_time": "2026-01-01T00:00:00+00:00",
+            "requested_end_time": "2026-12-31T23:59:59.999999+00:00",
+            "posts_scanned": 4,
+            "retrieved_posts": 3,
+            "coverage_complete": True,
+            "oldest_post_date": "2026-12-06T17:47:21",
+            "newest_post_date": "2026-12-07T21:29:30",
+            "answer": "Timeframe summary",
+        }
+
+        question = "What did @futuremind post during 2026?"
+
+        with (
+            patch(
+                "app.main.build_semantic_timeframe_evidence",
+            ) as semantic_evidence,
+            patch(
+                "app.main.analyze_account_timeframe",
+                return_value=result_packet,
+            ) as timeframe_analysis,
+        ):
+            result = chat(
+                ChatRequest(message=question)
+            )
+
+        self.assertEqual(
+            result["retrieval_type"],
+            "account_timeframe_analysis",
+        )
+        self.assertEqual(
+            result["answer"],
+            "Timeframe summary",
+        )
+
+        semantic_evidence.assert_not_called()
+        timeframe_analysis.assert_called_once_with(
+            "futuremind",
+            question,
+            batch_size=20,
+            mode="content",
         )
 
 

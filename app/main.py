@@ -219,6 +219,24 @@ def is_account_timeframe_request(message, username):
     return parse_timeframe(message) is not None
 
 
+def is_account_semantic_timeframe_request(
+    message,
+    username,
+):
+    if not username:
+        return False
+
+    if not POST_SEARCH_PATTERN.search(message):
+        return False
+
+    if parse_timeframe(message) is None:
+        return False
+
+    return bool(
+        extract_semantic_concept(message)
+    )
+
+
 def timeframe_analysis_mode(message):
     if CORPUS_ANALYSIS_PATTERN.search(message):
         return "analysis"
@@ -329,6 +347,55 @@ def chat(request: ChatRequest):
 
     if explicit_username:
         set_session_account(session_id, explicit_username)
+
+    # Semantic timeframe requests are more specific than ordinary
+    # timeframe summaries and should be resolved first.
+    if is_account_semantic_timeframe_request(message, username):
+        try:
+            evidence = build_semantic_timeframe_evidence(
+                username,
+                message,
+            )
+            answer = generate(
+                message,
+                evidence=evidence,
+            )
+        except HiveUnavailable:
+            return {
+                "status": "error",
+                "grounded": False,
+                "account": username,
+                "retrieval_type": "account_timeframe_semantic_search",
+                "answer": (
+                    "Ask Hive could not reach the Hive blockchain "
+                    "right now. Please try again shortly."
+                ),
+            }
+        except (HiveError, LLMError, ValueError):
+            return {
+                "status": "error",
+                "grounded": False,
+                "account": username,
+                "retrieval_type": "account_timeframe_semantic_search",
+                "answer": (
+                    "Ask Hive could not complete that semantic "
+                    "historical search right now."
+                ),
+            }
+
+        return {
+            "status": "ok",
+            "grounded": True,
+            "account": username,
+            "retrieval_type": "account_timeframe_semantic_search",
+            "timeframe": evidence["timeframe"],
+            "semantic_concept": evidence["semantic_concept"],
+            "posts_scanned": evidence["posts_scanned"],
+            "candidate_posts": evidence["candidate_posts"],
+            "matches_found": evidence["matches_found"],
+            "coverage_complete": evidence["coverage_complete"],
+            "answer": answer,
+        }
 
     # Time-aware post-history requests must be checked before both
     # ordinary corpus analysis and the explicit-account summary route.
