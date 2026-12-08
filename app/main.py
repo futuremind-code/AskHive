@@ -215,6 +215,13 @@ def is_account_timeframe_request(message, username):
     return parse_timeframe(message) is not None
 
 
+def timeframe_analysis_mode(message):
+    if CORPUS_ANALYSIS_PATTERN.search(message):
+        return "analysis"
+
+    return "content"
+
+
 def build_post_search_evidence(username, message):
     result = search_account_posts(
         username,
@@ -272,6 +279,7 @@ def chat(request: ChatRequest):
                 username,
                 message,
                 batch_size=20,
+                mode=timeframe_analysis_mode(message),
             )
         except HiveUnavailable:
             return {

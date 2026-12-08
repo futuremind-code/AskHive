@@ -213,6 +213,7 @@ class CorpusAnalyzerTests(unittest.TestCase):
             "What did @alice post about in January 2025?",
             batch_size=20,
             progress=None,
+            mode="analysis",
         )
 
     def test_timeframe_analysis_fails_closed_on_incomplete_coverage(self):
@@ -276,6 +277,125 @@ class CorpusAnalyzerTests(unittest.TestCase):
                     "alice",
                     "What does Alice write about?",
                 )
+
+
+    def test_content_mode_uses_content_batch_prompt(self):
+        batched = {
+            "account": "alice",
+            "retrieved_posts": 1,
+            "batches": [{
+                "batch_number": 1,
+                "post_start": 1,
+                "post_end": 1,
+                "posts": [{
+                    "title": "Example",
+                    "created": "2025-01-01T00:00:00",
+                    "community": None,
+                    "excerpt": "Example body",
+                    "url": "https://hive.blog/@alice/example",
+                }],
+            }],
+        }
+
+        with patch(
+            "app.corpus_analyzer._ollama_chat",
+            return_value="content notes",
+        ) as ollama:
+            from app.corpus_analyzer import (
+                CONTENT_BATCH_SYSTEM_PROMPT,
+                analyze_batches,
+            )
+
+            analyze_batches(
+                batched,
+                "What did Alice post about?",
+                mode="content",
+            )
+
+        self.assertEqual(
+            ollama.call_args.args[0],
+            CONTENT_BATCH_SYSTEM_PROMPT,
+        )
+
+    def test_analysis_mode_uses_analysis_batch_prompt(self):
+        batched = {
+            "account": "alice",
+            "retrieved_posts": 1,
+            "batches": [{
+                "batch_number": 1,
+                "post_start": 1,
+                "post_end": 1,
+                "posts": [{
+                    "title": "Example",
+                    "created": "2025-01-01T00:00:00",
+                    "community": None,
+                    "excerpt": "Example body",
+                    "url": "https://hive.blog/@alice/example",
+                }],
+            }],
+        }
+
+        with patch(
+            "app.corpus_analyzer._ollama_chat",
+            return_value="analysis notes",
+        ) as ollama:
+            from app.corpus_analyzer import (
+                BATCH_SYSTEM_PROMPT,
+                analyze_batches,
+            )
+
+            analyze_batches(
+                batched,
+                "Analyze Alice's writing style.",
+                mode="analysis",
+            )
+
+        self.assertEqual(
+            ollama.call_args.args[0],
+            BATCH_SYSTEM_PROMPT,
+        )
+
+    def test_content_mode_uses_content_synthesis_prompt(self):
+        with patch(
+            "app.corpus_analyzer._ollama_chat",
+            return_value="content answer",
+        ) as ollama:
+            from app.corpus_analyzer import (
+                CONTENT_SYNTHESIS_SYSTEM_PROMPT,
+                synthesize_analysis,
+            )
+
+            synthesize_analysis(
+                account="alice",
+                question="What did Alice post about?",
+                retrieved_posts=2,
+                newest_post={"created": "2025-01-20T00:00:00"},
+                oldest_post={"created": "2025-01-05T00:00:00"},
+                batch_summaries=[{"summary": "notes"}],
+                mode="content",
+            )
+
+        self.assertEqual(
+            ollama.call_args.args[0],
+            CONTENT_SYNTHESIS_SYSTEM_PROMPT,
+        )
+
+    def test_invalid_mode_is_rejected(self):
+        with self.assertRaisesRegex(
+            ValueError,
+            "Unsupported corpus analysis mode",
+        ):
+            from app.corpus_analyzer import analyze_batches
+
+            analyze_batches(
+                {
+                    "account": "alice",
+                    "retrieved_posts": 0,
+                    "batches": [],
+                },
+                "question",
+                mode="invalid",
+            )
 
 
 if __name__ == "__main__":

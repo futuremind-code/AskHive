@@ -116,6 +116,7 @@ class TimeframeRouteTests(unittest.TestCase):
             "futuremind",
             "What did @futuremind post about in January 2025?",
             batch_size=20,
+            mode="content",
         )
         account_summary.assert_not_called()
 
@@ -185,6 +186,28 @@ class TimeframeRouteTests(unittest.TestCase):
             "account_summary",
         )
         timeframe_analysis.assert_not_called()
+
+
+    def test_simple_timeframe_question_selects_content_mode(self):
+        from app.main import timeframe_analysis_mode
+
+        self.assertEqual(
+            timeframe_analysis_mode(
+                "What did @futuremind post about in January 2025?"
+            ),
+            "content",
+        )
+
+    def test_explicit_analysis_question_selects_analysis_mode(self):
+        from app.main import timeframe_analysis_mode
+
+        self.assertEqual(
+            timeframe_analysis_mode(
+                "Analyze the themes in @futuremind's writing "
+                "in January 2025."
+            ),
+            "analysis",
+        )
 
 
 if __name__ == "__main__":

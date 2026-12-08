@@ -124,6 +124,49 @@ patterns from weak impressions. Do not include an introduction.
 """.strip()
 
 
+CONTENT_BATCH_SYSTEM_PROMPT = """
+You summarize a bounded batch of authored Hive posts.
+
+Use only the supplied post evidence. Focus on what the posts are about,
+what projects, activities, events, or subjects they discuss, and useful
+concrete details supported by the supplied text.
+
+Do not analyze personality, private motives, psychological traits,
+writing style, or values unless the user explicitly asked for them.
+Do not add facts that are not supported by the supplied posts.
+
+Return concise notes under these exact headings:
+MAIN_TOPICS:
+POST_DETAILS:
+DATES_AND_CHANGES:
+
+Keep the entire response under 170 words. Do not include an introduction.
+""".strip()
+
+
+CONTENT_SYNTHESIS_SYSTEM_PROMPT = """
+You answer questions about what an author posted on Hive during a
+specific retrieved timeframe.
+
+Use only the supplied evidence summaries. Answer the user's actual
+question directly and naturally.
+
+For ordinary questions such as "What did they post about?", focus on:
+- the main subjects discussed;
+- notable posts or activities;
+- how many posts were retrieved;
+- the actual covered dates.
+
+Do not turn a simple content question into personality, writing-style,
+values, or behavioral analysis. Do not speculate about private motives.
+If the retrieved posts cover only part of the requested period because
+there were no posts during the rest of it, state that naturally when
+useful.
+
+Be friendly, specific, and concise.
+""".strip()
+
+
 SYNTHESIS_SYSTEM_PROMPT = """
 You synthesize evidence summaries produced from separate batches of an
 author's Hive posts.
@@ -171,7 +214,17 @@ def analyze_batches(
     batched_corpus,
     question,
     progress=None,
+    mode="analysis",
 ):
+    if mode not in ("analysis", "content"):
+        raise ValueError("Unsupported corpus analysis mode.")
+
+    system_prompt = (
+        CONTENT_BATCH_SYSTEM_PROMPT
+        if mode == "content"
+        else BATCH_SYSTEM_PROMPT
+    )
+
     account = batched_corpus["account"]
     total_posts = batched_corpus["retrieved_posts"]
     batches = batched_corpus["batches"]
@@ -186,7 +239,7 @@ def analyze_batches(
             )
 
         summary = _ollama_chat(
-            BATCH_SYSTEM_PROMPT,
+            system_prompt,
             _batch_prompt(
                 account,
                 question,
@@ -214,7 +267,17 @@ def synthesize_analysis(
     oldest_post,
     batch_summaries,
     progress=None,
+    mode="analysis",
 ):
+    if mode not in ("analysis", "content"):
+        raise ValueError("Unsupported corpus analysis mode.")
+
+    system_prompt = (
+        CONTENT_SYNTHESIS_SYSTEM_PROMPT
+        if mode == "content"
+        else SYNTHESIS_SYSTEM_PROMPT
+    )
+
     if progress:
         progress("synthesizing", 1, 1)
 
@@ -229,8 +292,14 @@ def synthesize_analysis(
         "batch_summaries": batch_summaries,
     }
 
+    instruction = (
+        "Answer the historical content question from this evidence.\n\n"
+        if mode == "content"
+        else "Synthesize the corpus analysis from this evidence.\n\n"
+    )
+
     user_prompt = (
-        "Synthesize the corpus analysis from this evidence.\n\n"
+        instruction
         + json.dumps(
             evidence,
             ensure_ascii=False,
@@ -239,7 +308,7 @@ def synthesize_analysis(
     )
 
     return _ollama_chat(
-        SYNTHESIS_SYSTEM_PROMPT,
+        system_prompt,
         user_prompt,
         num_predict=700,
     )
@@ -250,6 +319,7 @@ def analyze_corpus(
     question,
     batch_size=20,
     progress=None,
+    mode="analysis",
 ):
     posts = corpus.get("posts", [])
 
@@ -267,6 +337,7 @@ def analyze_corpus(
         batched,
         question,
         progress=progress,
+        mode=mode,
     )
 
     answer = synthesize_analysis(
@@ -277,6 +348,7 @@ def analyze_corpus(
         oldest_post=posts[-1],
         batch_summaries=summaries,
         progress=progress,
+        mode=mode,
     )
 
     result = {
@@ -346,6 +418,7 @@ def analyze_account_timeframe(
     max_results=500,
     reference_time=None,
     progress=None,
+    mode="analysis",
 ):
     timeframe = parse_timeframe(
         question,
@@ -386,6 +459,7 @@ def analyze_account_timeframe(
         question,
         batch_size=batch_size,
         progress=progress,
+        mode=mode,
     )
 
     result["timeframe_kind"] = timeframe["kind"]
