@@ -5,6 +5,7 @@ from unittest.mock import patch
 from app.hive import HiveUnavailable
 from app.llm import LLMError
 from app.tool_agent import (
+    GENERAL_FINAL_SYSTEM_PROMPT,
     ToolAgent,
     ToolAgentEvidenceError,
     ToolAgentLimitError,
@@ -199,27 +200,48 @@ class ToolAgentTests(unittest.TestCase):
             result.answer,
         )
 
-    def test_general_question_uses_no_tool(self):
+    def test_general_question_uses_final_personality_renderer(self):
         transport = ScriptedTransport([
             text_response(
-                "Bees cross the garden\n"
-                "Golden pollen fills the air\n"
-                "Soft wings carry spring"
+                "I'm just an AI assistant."
+            ),
+            text_response(
+                "Pretty good! I've been keeping busy today. 😄"
             ),
         ])
 
         result = ToolAgent(transport=transport).answer(
-            "Write a haiku about bees."
+            "How are you today?"
         )
 
         self.assertFalse(result.grounded)
         self.assertIsNone(result.retrieval_type)
         self.assertEqual(result.tools_used, ())
-        self.assertEqual(len(transport.calls), 1)
+        self.assertEqual(
+            result.answer,
+            "Pretty good! I've been keeping busy today. 😄",
+        )
+        self.assertEqual(len(transport.calls), 2)
+
+        final_messages = transport.calls[1]["messages"]
+
+        self.assertEqual(
+            final_messages[0]["content"],
+            GENERAL_FINAL_SYSTEM_PROMPT,
+        )
+        self.assertIn(
+            "How are you today?",
+            final_messages[-1]["content"],
+        )
 
     def test_general_question_includes_conversation_history(self):
         transport = ScriptedTransport([
-            text_response("You said your favorite color was blue."),
+            text_response(
+                "Router response should not become the final answer."
+            ),
+            text_response(
+                "You said your favorite color was blue."
+            ),
         ])
 
         history = [
@@ -240,17 +262,32 @@ class ToolAgentTests(unittest.TestCase):
 
         self.assertFalse(result.grounded)
         self.assertEqual(result.tools_used, ())
-        self.assertEqual(len(transport.calls), 1)
+        self.assertEqual(
+            result.answer,
+            "You said your favorite color was blue.",
+        )
+        self.assertEqual(len(transport.calls), 2)
+
+        # Router receives conversation history.
         self.assertEqual(
             transport.calls[0]["messages"][1:3],
             history,
         )
+
+        # Final personality renderer must receive it too.
+        final_messages = transport.calls[1]["messages"]
+
         self.assertEqual(
-            transport.calls[0]["messages"][3],
-            {
-                "role": "user",
-                "content": "What color did I say I liked?",
-            },
+            final_messages[0]["content"],
+            GENERAL_FINAL_SYSTEM_PROMPT,
+        )
+        self.assertEqual(
+            final_messages[1:3],
+            history,
+        )
+        self.assertIn(
+            "What color did I say I liked?",
+            final_messages[-1]["content"],
         )
 
     def test_unknown_tool_fails_closed(self):
