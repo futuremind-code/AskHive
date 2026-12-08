@@ -26,7 +26,10 @@ from app.protocol_knowledge import (
     validate_evidence_coverage,
 )
 from app.protocol_presenter import render_protocol_answer
-from app.web_search import search_web
+from app.web_search import (
+    extract_web,
+    search_web,
+)
 
 
 DEFAULT_MAX_TOOL_ROUNDS = 3
@@ -78,6 +81,8 @@ Tool roles:
   and RC transaction mechanics.
 - get_web_search: current or external information from the public web when
   reliable information beyond the model's built-in knowledge is needed.
+- get_web_extract: detailed content from up to three URLs already returned by
+  get_web_search earlier in the same request.
 
 Rules:
 - Use get_hive_account for questions about a named Hive account.
@@ -86,6 +91,12 @@ Rules:
 - Use get_web_search when the user explicitly asks to search, look up, find,
   research, verify, or check something online, or when the answer depends on
   current or recent external information.
+- Use get_web_extract only after get_web_search and only when the user asks
+  for research, deeper analysis, comparison, detailed findings, or when the
+  search snippets are insufficient to answer accurately.
+- Pass only exact URLs returned by get_web_search earlier in this request.
+- Do not use get_web_extract for ordinary web lookups when search snippets are
+  sufficient.
 - Prefer the dedicated Hive tools over web search when the requested
   information is specifically available from Hive account, witness, or
   deterministic Hive protocol evidence.
@@ -298,6 +309,43 @@ TOOL_SCHEMAS = [
                     },
                 },
                 "required": ["query"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_web_extract",
+            "description": (
+                "Read detailed, query-relevant content from up to "
+                "three URLs returned by get_web_search earlier in "
+                "the same request."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "urls": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                        },
+                        "minItems": 1,
+                        "maxItems": 3,
+                        "description": (
+                            "One to three exact URLs previously "
+                            "returned by get_web_search."
+                        ),
+                    },
+                    "query": {
+                        "type": "string",
+                        "description": (
+                            "The user's research need, used to select "
+                            "relevant content from the pages."
+                        ),
+                    },
+                },
+                "required": ["urls", "query"],
                 "additionalProperties": False,
             },
         },
@@ -684,7 +732,9 @@ class ToolAgent:
         self,
         name: str,
         arguments: dict,
+        evidence_packets: list[dict] | None = None,
     ) -> tuple[dict, str | None]:
+        evidence_packets = evidence_packets or []
         if name == "get_hive_account":
             if set(arguments) != {"username"}:
                 raise ToolAgentRoutingError(
@@ -754,6 +804,82 @@ class ToolAgent:
             return search_web(
                 query,
                 max_results=5,
+            ), None
+
+        if name == "get_web_extract":
+            if set(arguments) != {"urls", "query"}:
+                raise ToolAgentRoutingError(
+                    "get_web_extract requires only urls and query."
+                )
+
+            urls = arguments["urls"]
+            query = arguments["query"]
+
+            if not isinstance(urls, list):
+                raise ToolAgentRoutingError(
+                    "Web extract URLs must be a list."
+                )
+
+            if not 1 <= len(urls) <= 3:
+                raise ToolAgentRoutingError(
+                    "Web extract requires one to three URLs."
+                )
+
+            if (
+                not all(
+                    isinstance(url, str) and url.strip()
+                    for url in urls
+                )
+            ):
+                raise ToolAgentRoutingError(
+                    "Web extract URLs must be nonempty strings."
+                )
+
+            if not isinstance(query, str) or not query.strip():
+                raise ToolAgentRoutingError(
+                    "Web extract query must be a nonempty string."
+                )
+
+            requested_urls = [
+                url.strip()
+                for url in urls
+            ]
+
+            allowed_urls = set()
+
+            for packet in evidence_packets:
+                if packet.get("retrieval_type") != "web_search":
+                    continue
+
+                for result in packet.get("results", []):
+                    if not isinstance(result, dict):
+                        continue
+
+                    url = result.get("url")
+
+                    if isinstance(url, str) and url.strip():
+                        allowed_urls.add(url.strip())
+
+            if not allowed_urls:
+                raise ToolAgentRoutingError(
+                    "Web extract requires a prior web search."
+                )
+
+            unauthorized_urls = [
+                url
+                for url in requested_urls
+                if url not in allowed_urls
+            ]
+
+            if unauthorized_urls:
+                raise ToolAgentRoutingError(
+                    "Web extract requested a URL not returned "
+                    "by the prior web search."
+                )
+
+            return extract_web(
+                requested_urls,
+                query=query.strip(),
             ), None
 
         raise ToolAgentRoutingError(
@@ -873,14 +999,27 @@ class ToolAgent:
         history_messages = history_messages or []
 
         web_results = []
+        extracted_by_url = {}
 
         for packet in evidence_packets:
-            if packet.get("retrieval_type") != "web_search":
-                continue
+            retrieval_type = packet.get("retrieval_type")
 
-            for result in packet.get("results", []):
-                if isinstance(result, dict):
-                    web_results.append(result)
+            if retrieval_type == "web_search":
+                for result in packet.get("results", []):
+                    if isinstance(result, dict):
+                        web_results.append(result)
+
+            elif retrieval_type == "web_extract":
+                for result in packet.get("results", []):
+                    if not isinstance(result, dict):
+                        continue
+
+                    url = str(
+                        result.get("url") or ""
+                    ).strip()
+
+                    if url:
+                        extracted_by_url[url] = result
 
         if web_results:
             evidence_sections = []
@@ -892,12 +1031,28 @@ class ToolAgent:
                 title = str(
                     result.get("title") or ""
                 ).strip()
-                content = str(
-                    result.get("content") or ""
+                url = str(
+                    result.get("url") or ""
                 ).strip()
-                published_date = str(
-                    result.get("published_date") or ""
-                ).strip()
+
+                extracted = extracted_by_url.get(url)
+
+                if extracted is not None:
+                    content = str(
+                        extracted.get("content") or ""
+                    ).strip()
+                    published_date = str(
+                        extracted.get("published_date")
+                        or result.get("published_date")
+                        or ""
+                    ).strip()
+                else:
+                    content = str(
+                        result.get("content") or ""
+                    ).strip()
+                    published_date = str(
+                        result.get("published_date") or ""
+                    ).strip()
 
                 evidence_sections.append(
                     "\n".join([
@@ -1100,6 +1255,7 @@ class ToolAgent:
                 packet, selected_account = self._execute_tool(
                     name,
                     arguments,
+                    evidence_packets=evidence_packets,
                 )
 
                 tools_used.append(name)

@@ -402,6 +402,93 @@ class ToolAgentTests(unittest.TestCase):
             final_user_message,
         )
 
+    def test_web_extract_upgrades_matching_search_source_content(self):
+        search_packet = {
+            "source": "Tavily web search",
+            "retrieval_type": "web_search",
+            "query": "latest AI developments",
+            "results": [
+                {
+                    "title": "First Source",
+                    "url": "https://example.com/first",
+                    "content": "Short search snippet.",
+                    "published_date": (
+                        "Mon, 07 Dec 2026 12:00:00 GMT"
+                    ),
+                },
+                {
+                    "title": "Second Source",
+                    "url": "https://example.org/second",
+                    "content": "Second search snippet.",
+                },
+            ],
+        }
+
+        extract_packet = {
+            "source": "Tavily web extract",
+            "retrieval_type": "web_extract",
+            "query": "latest AI developments",
+            "results": [
+                {
+                    "url": "https://example.com/first",
+                    "content": (
+                        "Detailed extracted evidence from "
+                        "the first source."
+                    ),
+                },
+            ],
+            "failed_results": [],
+        }
+
+        transport = ScriptedTransport([
+            text_response(
+                "The extracted source supports this finding [1]."
+            ),
+        ])
+
+        ToolAgent(
+            transport=transport
+        )._render_general_result(
+            "Research the latest AI developments.",
+            [
+                search_packet,
+                extract_packet,
+            ],
+        )
+
+        final_user_message = transport.calls[0][
+            "messages"
+        ][-1]["content"]
+
+        self.assertIn(
+            "WEB SOURCE [1]",
+            final_user_message,
+        )
+        self.assertIn(
+            "title: First Source",
+            final_user_message,
+        )
+        self.assertIn(
+            (
+                "content: Detailed extracted evidence "
+                "from the first source."
+            ),
+            final_user_message,
+        )
+        self.assertNotIn(
+            "content: Short search snippet.",
+            final_user_message,
+        )
+
+        self.assertIn(
+            "WEB SOURCE [2]",
+            final_user_message,
+        )
+        self.assertIn(
+            "content: Second search snippet.",
+            final_user_message,
+        )
+
     def test_non_web_answer_does_not_append_sources(self):
         transport = ScriptedTransport([
             text_response(
@@ -556,6 +643,180 @@ class ToolAgentTests(unittest.TestCase):
         self.assertIn(
             "get_hive_protocol_facts",
             result.tools_used,
+        )
+
+    @patch("app.tool_agent.extract_web")
+    @patch("app.tool_agent.search_web")
+    def test_web_extract_may_follow_search_results(
+        self,
+        mock_search,
+        mock_extract,
+    ):
+        mock_search.return_value = {
+            "source": "Tavily web search",
+            "retrieval_type": "web_search",
+            "query": "latest AI developments",
+            "results": [
+                {
+                    "title": "First Source",
+                    "url": "https://example.com/first",
+                    "content": "Search snippet one.",
+                },
+                {
+                    "title": "Second Source",
+                    "url": "https://example.org/second",
+                    "content": "Search snippet two.",
+                },
+            ],
+        }
+
+        mock_extract.return_value = {
+            "source": "Tavily web extract",
+            "retrieval_type": "web_extract",
+            "query": "latest AI developments",
+            "results": [
+                {
+                    "url": "https://example.com/first",
+                    "content": "Detailed extracted evidence.",
+                },
+            ],
+            "failed_results": [],
+        }
+
+        transport = ScriptedTransport([
+            tool_response(
+                "get_web_search",
+                {"query": "latest AI developments"},
+            ),
+            tool_response(
+                "get_web_extract",
+                {
+                    "urls": [
+                        "https://example.com/first",
+                    ],
+                    "query": "latest AI developments",
+                },
+            ),
+            text_response(
+                "Research complete."
+            ),
+            text_response(
+                "The detailed source supports this finding [1]."
+            ),
+        ])
+
+        result = ToolAgent(transport=transport).answer(
+            "Research the latest AI developments in more detail."
+        )
+
+        mock_search.assert_called_once_with(
+            "latest AI developments",
+            max_results=5,
+        )
+
+        mock_extract.assert_called_once_with(
+            ["https://example.com/first"],
+            query="latest AI developments",
+        )
+
+        self.assertTrue(result.grounded)
+
+        self.assertEqual(
+            result.tools_used,
+            (
+                "get_web_search",
+                "get_web_extract",
+            ),
+        )
+
+    @patch("app.tool_agent.extract_web")
+    @patch("app.tool_agent.search_web")
+    def test_web_extract_rejects_url_not_returned_by_search(
+        self,
+        mock_search,
+        mock_extract,
+    ):
+        mock_search.return_value = {
+            "source": "Tavily web search",
+            "retrieval_type": "web_search",
+            "query": "latest AI developments",
+            "results": [
+                {
+                    "title": "Authorized Source",
+                    "url": "https://example.com/authorized",
+                    "content": "Authorized search evidence.",
+                },
+            ],
+        }
+
+        transport = ScriptedTransport([
+            tool_response(
+                "get_web_search",
+                {
+                    "query": "latest AI developments",
+                },
+            ),
+            tool_response(
+                "get_web_extract",
+                {
+                    "urls": [
+                        "https://evil.example/unapproved",
+                    ],
+                    "query": "latest AI developments",
+                },
+            ),
+        ])
+
+        with self.assertRaisesRegex(
+            ToolAgentRoutingError,
+            "not returned by the prior web search",
+        ):
+            ToolAgent(transport=transport).answer(
+                "Research the latest AI developments in more detail."
+            )
+
+        mock_search.assert_called_once_with(
+            "latest AI developments",
+            max_results=5,
+        )
+
+        mock_extract.assert_not_called()
+
+        self.assertEqual(
+            len(transport.calls),
+            2,
+        )
+
+    @patch("app.tool_agent.extract_web")
+    def test_web_extract_requires_prior_web_search(
+        self,
+        mock_extract,
+    ):
+        transport = ScriptedTransport([
+            tool_response(
+                "get_web_extract",
+                {
+                    "urls": [
+                        "https://example.com/article",
+                    ],
+                    "query": "detailed findings",
+                },
+            ),
+        ])
+
+        with self.assertRaisesRegex(
+            ToolAgentRoutingError,
+            "requires a prior web search",
+        ):
+            ToolAgent(transport=transport).answer(
+                "Research this topic in detail."
+            )
+
+        mock_extract.assert_not_called()
+
+        self.assertEqual(
+            len(transport.calls),
+            1,
         )
 
     @patch("app.tool_agent.search_web")
