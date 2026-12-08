@@ -301,6 +301,9 @@ class ToolAgentTests(unittest.TestCase):
                     "title": "First Source",
                     "url": "https://example.com/first",
                     "content": "First source evidence.",
+                    "published_date": (
+                        "Mon, 07 Dec 2026 12:00:00 GMT"
+                    ),
                 },
                 {
                     "title": "Second Source",
@@ -328,9 +331,75 @@ class ToolAgentTests(unittest.TestCase):
             (
                 "Here is the web-grounded analysis.\n\n"
                 "Sources:\n"
-                "[1] First Source — https://example.com/first\n"
-                "[2] Second Source — https://example.org/second"
+                "[1] First Source — "
+                "Mon, 07 Dec 2026 12:00:00 GMT — "
+                "https://example.com/first\n"
+                "[2] Second Source — date unavailable — "
+                "https://example.org/second"
             ),
+        )
+
+    def test_web_search_evidence_is_numbered_for_inline_citations(self):
+        evidence = {
+            "source": "Tavily web search",
+            "retrieval_type": "web_search",
+            "query": "latest AI news",
+            "results": [
+                {
+                    "title": "First Source",
+                    "url": "https://example.com/first",
+                    "content": "First evidence passage.",
+                    "published_date": "Mon, 07 Dec 2026 12:00:00 GMT",
+                },
+                {
+                    "title": "Second Source",
+                    "url": "https://example.org/second",
+                    "content": "Second evidence passage.",
+                },
+            ],
+        }
+
+        transport = ScriptedTransport([
+            text_response(
+                "The first development is supported by source [1]."
+            ),
+        ])
+
+        ToolAgent(
+            transport=transport
+        )._render_general_result(
+            "What is the latest AI news?",
+            [evidence],
+        )
+
+        final_user_message = transport.calls[0][
+            "messages"
+        ][-1]["content"]
+
+        self.assertIn(
+            "WEB SOURCE [1]",
+            final_user_message,
+        )
+        self.assertIn(
+            "title: First Source",
+            final_user_message,
+        )
+        self.assertIn(
+            "published_date: Mon, 07 Dec 2026 12:00:00 GMT",
+            final_user_message,
+        )
+        self.assertIn(
+            "content: First evidence passage.",
+            final_user_message,
+        )
+
+        self.assertIn(
+            "WEB SOURCE [2]",
+            final_user_message,
+        )
+        self.assertIn(
+            "published_date: date unavailable",
+            final_user_message,
         )
 
     def test_non_web_answer_does_not_append_sources(self):
@@ -415,7 +484,8 @@ class ToolAgentTests(unittest.TestCase):
                 "Here is the latest AI information "
                 "from the retrieved source.\n\n"
                 "Sources:\n"
-                "[1] AI News — https://example.com/ai-news"
+                "[1] AI News — date unavailable — "
+                "https://example.com/ai-news"
             ),
         )
 
@@ -428,10 +498,22 @@ class ToolAgentTests(unittest.TestCase):
             GENERAL_FINAL_SYSTEM_PROMPT,
         )
         self.assertIn(
-            "Tavily web search",
+            "WEB SEARCH EVIDENCE:",
             final_messages[-1]["content"],
         )
         self.assertIn(
+            "WEB SOURCE [1]",
+            final_messages[-1]["content"],
+        )
+        self.assertIn(
+            "title: AI News",
+            final_messages[-1]["content"],
+        )
+        self.assertIn(
+            "content: A current AI development.",
+            final_messages[-1]["content"],
+        )
+        self.assertNotIn(
             "https://example.com/ai-news",
             final_messages[-1]["content"],
         )
