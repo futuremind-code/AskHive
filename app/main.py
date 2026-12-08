@@ -11,7 +11,9 @@ from app.abuse_protection import protect_chat_requests
 from app.corpus_analyzer import (
     CorpusAnalyzerError,
     analyze_account_corpus,
+    analyze_account_timeframe,
 )
+from app.timeframe import parse_timeframe
 from app.hive import (
     HiveAccountNotFound,
     HiveError,
@@ -203,6 +205,16 @@ def is_account_post_followup(message, current_account):
     )
 
 
+def is_account_timeframe_request(message, username):
+    if not username:
+        return False
+
+    if not POST_SEARCH_PATTERN.search(message):
+        return False
+
+    return parse_timeframe(message) is not None
+
+
 def build_post_search_evidence(username, message):
     result = search_account_posts(
         username,
@@ -251,6 +263,54 @@ def chat(request: ChatRequest):
 
     if explicit_username:
         set_session_account(session_id, explicit_username)
+
+    # Time-aware post-history requests must be checked before both
+    # ordinary corpus analysis and the explicit-account summary route.
+    if is_account_timeframe_request(message, username):
+        try:
+            result = analyze_account_timeframe(
+                username,
+                message,
+                batch_size=20,
+            )
+        except HiveUnavailable:
+            return {
+                "status": "error",
+                "grounded": False,
+                "account": username,
+                "retrieval_type": "account_timeframe_analysis",
+                "answer": (
+                    "Ask Hive could not reach the Hive blockchain "
+                    "right now. Please try again shortly."
+                ),
+            }
+        except (HiveError, CorpusAnalyzerError, ValueError):
+            return {
+                "status": "error",
+                "grounded": False,
+                "account": username,
+                "retrieval_type": "account_timeframe_analysis",
+                "answer": (
+                    "Ask Hive could not completely retrieve and "
+                    "analyze that requested timeframe right now."
+                ),
+            }
+
+        return {
+            "status": "ok",
+            "grounded": True,
+            "account": username,
+            "retrieval_type": "account_timeframe_analysis",
+            "timeframe": result["timeframe_text"],
+            "requested_start_time": result["requested_start_time"],
+            "requested_end_time": result["requested_end_time"],
+            "posts_scanned": result["posts_scanned"],
+            "retrieved_posts": result["retrieved_posts"],
+            "coverage_complete": result["coverage_complete"],
+            "oldest_post_date": result["oldest_post_date"],
+            "newest_post_date": result["newest_post_date"],
+            "answer": result["answer"],
+        }
 
     # Corpus analysis must be checked before the ordinary explicit-account
     # summary route, otherwise requests mentioning @account are reduced to

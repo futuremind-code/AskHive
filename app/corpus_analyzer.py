@@ -6,7 +6,9 @@ import urllib.request
 from app.corpus_analysis import (
     build_corpus_batches,
     fetch_account_post_corpus,
+    fetch_account_posts_by_time,
 )
+from app.timeframe import parse_timeframe
 
 
 DEFAULT_OLLAMA_URL = "http://192.168.1.213:11434"
@@ -334,3 +336,59 @@ def analyze_account_corpus(
         batch_size=batch_size,
         progress=progress,
     )
+
+
+def analyze_account_timeframe(
+    username,
+    question,
+    batch_size=20,
+    max_scan=5000,
+    max_results=500,
+    reference_time=None,
+    progress=None,
+):
+    timeframe = parse_timeframe(
+        question,
+        reference_time=reference_time,
+    )
+
+    if timeframe is None:
+        raise ValueError(
+            "The question does not contain a supported timeframe."
+        )
+
+    if progress:
+        progress("retrieving", 0, max_scan)
+
+    corpus = fetch_account_posts_by_time(
+        username,
+        start_time=timeframe["start_time"],
+        end_time=timeframe["end_time"],
+        max_scan=max_scan,
+        max_results=max_results,
+    )
+
+    if progress:
+        progress(
+            "retrieving",
+            corpus["posts_scanned"],
+            max_scan,
+        )
+
+    if not corpus["coverage_complete"]:
+        raise CorpusAnalyzerError(
+            "Ask Hive could not completely cover the requested "
+            "timeframe within the retrieval safety limits."
+        )
+
+    result = analyze_corpus(
+        corpus,
+        question,
+        batch_size=batch_size,
+        progress=progress,
+    )
+
+    result["timeframe_kind"] = timeframe["kind"]
+    result["timeframe_text"] = timeframe["matched_text"]
+
+    return result

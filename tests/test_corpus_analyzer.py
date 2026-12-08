@@ -2,7 +2,9 @@ import unittest
 from unittest.mock import patch
 
 from app.corpus_analyzer import (
+    CorpusAnalyzerError,
     analyze_account_corpus,
+    analyze_account_timeframe,
     analyze_corpus,
 )
 
@@ -134,6 +136,146 @@ class CorpusAnalyzerTests(unittest.TestCase):
                 corpus,
                 "Analyze this period",
             )
+
+
+    def test_timeframe_analysis_connects_parser_retrieval_and_analyzer(self):
+        timeframe = {
+            "kind": "month",
+            "start_time": "START",
+            "end_time": "END",
+            "matched_text": "January 2025",
+        }
+
+        corpus = {
+            "source": "Hive blockchain public API",
+            "account": "alice",
+            "requested_start_time": "START",
+            "requested_end_time": "END",
+            "posts_scanned": 5,
+            "retrieved_posts": 2,
+            "coverage_complete": True,
+            "posts": [
+                make_clean_post(
+                    "Newer",
+                    "2025-01-20T00:00:00",
+                ),
+                make_clean_post(
+                    "Older",
+                    "2025-01-05T00:00:00",
+                ),
+            ],
+        }
+
+        with (
+            patch(
+                "app.corpus_analyzer.parse_timeframe",
+                return_value=timeframe,
+            ) as parse,
+            patch(
+                "app.corpus_analyzer.fetch_account_posts_by_time",
+                return_value=corpus,
+            ) as fetch,
+            patch(
+                "app.corpus_analyzer.analyze_corpus",
+                return_value={"answer": "historical answer"},
+            ) as analyze,
+        ):
+            result = analyze_account_timeframe(
+                "alice",
+                "What did @alice post about in January 2025?",
+                max_scan=5000,
+                max_results=500,
+            )
+
+        self.assertEqual(
+            result["answer"],
+            "historical answer",
+        )
+        self.assertEqual(result["timeframe_kind"], "month")
+        self.assertEqual(
+            result["timeframe_text"],
+            "January 2025",
+        )
+
+        parse.assert_called_once_with(
+            "What did @alice post about in January 2025?",
+            reference_time=None,
+        )
+        fetch.assert_called_once_with(
+            "alice",
+            start_time="START",
+            end_time="END",
+            max_scan=5000,
+            max_results=500,
+        )
+        analyze.assert_called_once_with(
+            corpus,
+            "What did @alice post about in January 2025?",
+            batch_size=20,
+            progress=None,
+        )
+
+    def test_timeframe_analysis_fails_closed_on_incomplete_coverage(self):
+        timeframe = {
+            "kind": "year",
+            "start_time": "START",
+            "end_time": "END",
+            "matched_text": "2025",
+        }
+
+        corpus = {
+            "source": "Hive blockchain public API",
+            "account": "alice",
+            "posts_scanned": 5000,
+            "retrieved_posts": 10,
+            "coverage_complete": False,
+            "scan_limit_reached": True,
+            "result_limit_reached": False,
+            "posts": [
+                make_clean_post(
+                    "Partial",
+                    "2025-12-01T00:00:00",
+                ),
+            ],
+        }
+
+        with (
+            patch(
+                "app.corpus_analyzer.parse_timeframe",
+                return_value=timeframe,
+            ),
+            patch(
+                "app.corpus_analyzer.fetch_account_posts_by_time",
+                return_value=corpus,
+            ),
+            patch(
+                "app.corpus_analyzer.analyze_corpus",
+            ) as analyze,
+        ):
+            with self.assertRaisesRegex(
+                CorpusAnalyzerError,
+                "could not completely cover",
+            ):
+                analyze_account_timeframe(
+                    "alice",
+                    "Analyze 2025",
+                )
+
+        analyze.assert_not_called()
+
+    def test_timeframe_analysis_rejects_question_without_timeframe(self):
+        with patch(
+            "app.corpus_analyzer.parse_timeframe",
+            return_value=None,
+        ):
+            with self.assertRaisesRegex(
+                ValueError,
+                "does not contain a supported timeframe",
+            ):
+                analyze_account_timeframe(
+                    "alice",
+                    "What does Alice write about?",
+                )
 
 
 if __name__ == "__main__":
