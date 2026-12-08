@@ -88,11 +88,45 @@ class OllamaProvider:
 
         self.timeout = timeout
 
-    def generate(self, message, evidence=None):
+    def generate(
+        self,
+        message,
+        evidence=None,
+        history=None,
+    ):
         message = message.strip()
 
         if not message:
             raise LLMError("Message is empty.")
+
+        history = history or []
+        history_messages = []
+
+        for item in history:
+            if not isinstance(item, dict):
+                raise LLMError(
+                    "Conversation history contains an invalid message."
+                )
+
+            role = item.get("role")
+            content = str(
+                item.get("content") or ""
+            ).strip()
+
+            if role not in ("user", "assistant"):
+                raise LLMError(
+                    "Conversation history contains an invalid role."
+                )
+
+            if not content:
+                raise LLMError(
+                    "Conversation history contains empty content."
+                )
+
+            history_messages.append({
+                "role": role,
+                "content": content,
+            })
 
         if evidence is None:
             system_prompt = SYSTEM_PROMPT
@@ -122,6 +156,7 @@ class OllamaProvider:
                     "role": "system",
                     "content": system_prompt,
                 },
+                *history_messages,
                 {
                     "role": "user",
                     "content": user_content,
@@ -183,8 +218,13 @@ class OllamaProvider:
 _provider = OllamaProvider()
 
 
-def generate(message, evidence=None):
+def generate(
+    message,
+    evidence=None,
+    history=None,
+):
     return _provider.generate(
         message,
         evidence=evidence,
+        history=history,
     )

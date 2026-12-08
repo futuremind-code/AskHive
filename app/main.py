@@ -44,6 +44,7 @@ USERNAME = r"[a-z](?:[a-z0-9.-]{1,62}[a-z0-9])?"
 SESSION_TTL_SECONDS = 60 * 60
 MAX_SESSIONS = 1000
 MAX_CORPUS_POSTS = 200
+MAX_HISTORY_TURNS = 6
 
 ACCOUNT_PATTERNS = (
     re.compile(
@@ -193,10 +194,86 @@ def set_session_account(session_id, username):
 
     with _sessions_lock:
         _prune_sessions(now)
-        _sessions[session_id] = {
-            "current_account": username,
-            "updated_at": now,
-        }
+
+        state = _sessions.setdefault(
+            session_id,
+            {
+                "current_account": None,
+                "history": [],
+                "updated_at": now,
+            },
+        )
+
+        state["current_account"] = username
+        state["updated_at"] = now
+
+
+def get_session_history(session_id):
+    if not session_id:
+        return []
+
+    now = time.time()
+
+    with _sessions_lock:
+        _prune_sessions(now)
+        state = _sessions.get(session_id)
+
+        if not state:
+            return []
+
+        state["updated_at"] = now
+
+        return [
+            dict(message)
+            for message in state.get("history", [])
+        ]
+
+
+def append_session_turn(
+    session_id,
+    user_message,
+    assistant_message,
+):
+    if not session_id:
+        return
+
+    user_message = str(user_message).strip()
+    assistant_message = str(assistant_message).strip()
+
+    if not user_message or not assistant_message:
+        return
+
+    now = time.time()
+
+    with _sessions_lock:
+        _prune_sessions(now)
+
+        state = _sessions.setdefault(
+            session_id,
+            {
+                "current_account": None,
+                "history": [],
+                "updated_at": now,
+            },
+        )
+
+        history = state.setdefault("history", [])
+
+        history.append({
+            "role": "user",
+            "content": user_message,
+        })
+        history.append({
+            "role": "assistant",
+            "content": assistant_message,
+        })
+
+        max_messages = MAX_HISTORY_TURNS * 2
+
+        if len(history) > max_messages:
+            del history[:-max_messages]
+
+        state["updated_at"] = now
 
 
 def is_account_post_followup(message, current_account):
@@ -334,6 +411,7 @@ def health():
 def chat(request: ChatRequest):
     message = request.message.strip()
     session_id = request.session_id
+    history = get_session_history(session_id)
 
     if not message:
         return {
@@ -359,6 +437,7 @@ def chat(request: ChatRequest):
             answer = generate(
                 message,
                 evidence=evidence,
+                history=history,
             )
         except HiveUnavailable:
             return {
@@ -382,6 +461,12 @@ def chat(request: ChatRequest):
                     "historical search right now."
                 ),
             }
+
+        append_session_turn(
+            session_id,
+            message,
+            answer,
+        )
 
         return {
             "status": "ok",
@@ -429,6 +514,12 @@ def chat(request: ChatRequest):
                     "analyze that requested timeframe right now."
                 ),
             }
+
+        append_session_turn(
+            session_id,
+            message,
+            result["answer"],
+        )
 
         return {
             "status": "ok",
@@ -481,6 +572,12 @@ def chat(request: ChatRequest):
                     "analysis right now."
                 ),
             }
+
+        append_session_turn(
+            session_id,
+            message,
+            result["answer"],
+        )
 
         return {
             "status": "ok",
@@ -564,7 +661,11 @@ def chat(request: ChatRequest):
 
     try:
         if evidence is not None:
-            answer = generate(message, evidence=evidence)
+            answer = generate(
+                message,
+                evidence=evidence,
+                history=history,
+            )
 
             result = ToolAgentResult(
                 answer=answer,
@@ -574,7 +675,10 @@ def chat(request: ChatRequest):
                 account=username,
             )
         else:
-            result = _tool_agent.answer(message)
+            result = _tool_agent.answer(
+                message,
+                history=history,
+            )
     except HiveUnavailable:
         return {
             "status": "error",
@@ -617,6 +721,12 @@ def chat(request: ChatRequest):
                 "Please try again shortly."
             ),
         }
+
+    append_session_turn(
+        session_id,
+        message,
+        result.answer,
+    )
 
     return {
         "status": "ok",

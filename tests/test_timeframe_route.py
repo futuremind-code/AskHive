@@ -328,6 +328,7 @@ class TimeframeRouteTests(unittest.TestCase):
         generate.assert_called_once_with(
             question,
             evidence=evidence,
+            history=[],
         )
         timeframe_analysis.assert_not_called()
 

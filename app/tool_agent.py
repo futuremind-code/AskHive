@@ -772,7 +772,11 @@ class ToolAgent:
 
         return answer.strip()
 
-    def answer(self, message: str) -> ToolAgentResult:
+    def answer(
+        self,
+        message: str,
+        history: list[dict] | None = None,
+    ) -> ToolAgentResult:
         if not isinstance(message, str):
             raise ValueError("Message must be a string.")
 
@@ -780,6 +784,33 @@ class ToolAgent:
 
         if not message:
             raise ValueError("Message is empty.")
+
+        history = history or []
+        history_messages = []
+
+        for item in history:
+            if not isinstance(item, dict):
+                raise ValueError(
+                    "Conversation history contains an invalid message."
+                )
+
+            role = item.get("role")
+            content = str(item.get("content") or "").strip()
+
+            if role not in ("user", "assistant"):
+                raise ValueError(
+                    "Conversation history contains an invalid role."
+                )
+
+            if not content:
+                raise ValueError(
+                    "Conversation history contains empty content."
+                )
+
+            history_messages.append({
+                "role": role,
+                "content": content,
+            })
 
         pre_routed_topic = _detect_protocol_topic(message)
 
@@ -806,6 +837,7 @@ class ToolAgent:
                 "role": "system",
                 "content": TOOL_ROUTER_SYSTEM_PROMPT,
             },
+            *history_messages,
             {
                 "role": "user",
                 "content": message,

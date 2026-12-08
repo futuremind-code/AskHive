@@ -32,7 +32,8 @@ class ToolAgentRouteTests(unittest.TestCase):
         )
 
         mock_agent.answer.assert_called_once_with(
-            "Explain Hive witnesses and witness voting."
+            "Explain Hive witnesses and witness voting.",
+            history=[],
         )
         self.assertEqual(response["status"], "ok")
         self.assertTrue(response["grounded"])
@@ -172,6 +173,66 @@ class ToolAgentRouteTests(unittest.TestCase):
         self.assertEqual(response["tools_used"], [])
         self.assertEqual(response["answer"], "Hello there.")
 
+
+    @patch("app.main._tool_agent")
+    def test_session_history_reaches_next_chat_turn(
+        self,
+        mock_agent,
+    ):
+        session_id = "session_history_route_0001"
+
+        mock_agent.answer.side_effect = [
+            ToolAgentResult(
+                answer="You told me your favorite color is blue.",
+                grounded=False,
+                retrieval_type=None,
+                tools_used=(),
+            ),
+            ToolAgentResult(
+                answer="You said blue.",
+                grounded=False,
+                retrieval_type=None,
+                tools_used=(),
+            ),
+        ]
+
+        first = chat(
+            ChatRequest(
+                message="My favorite color is blue.",
+                session_id=session_id,
+            )
+        )
+
+        second = chat(
+            ChatRequest(
+                message="What color did I say I liked?",
+                session_id=session_id,
+            )
+        )
+
+        self.assertEqual(first["status"], "ok")
+        self.assertEqual(second["status"], "ok")
+
+        self.assertEqual(
+            mock_agent.answer.call_args_list[0].kwargs["history"],
+            [],
+        )
+
+        self.assertEqual(
+            mock_agent.answer.call_args_list[1].kwargs["history"],
+            [
+                {
+                    "role": "user",
+                    "content": "My favorite color is blue.",
+                },
+                {
+                    "role": "assistant",
+                    "content": (
+                        "You told me your favorite color is blue."
+                    ),
+                },
+            ],
+        )
 
 if __name__ == "__main__":
     unittest.main()

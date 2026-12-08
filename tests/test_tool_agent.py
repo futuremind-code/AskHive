@@ -217,6 +217,42 @@ class ToolAgentTests(unittest.TestCase):
         self.assertEqual(result.tools_used, ())
         self.assertEqual(len(transport.calls), 1)
 
+    def test_general_question_includes_conversation_history(self):
+        transport = ScriptedTransport([
+            text_response("You said your favorite color was blue."),
+        ])
+
+        history = [
+            {
+                "role": "user",
+                "content": "My favorite color is blue.",
+            },
+            {
+                "role": "assistant",
+                "content": "Got it.",
+            },
+        ]
+
+        result = ToolAgent(transport=transport).answer(
+            "What color did I say I liked?",
+            history=history,
+        )
+
+        self.assertFalse(result.grounded)
+        self.assertEqual(result.tools_used, ())
+        self.assertEqual(len(transport.calls), 1)
+        self.assertEqual(
+            transport.calls[0]["messages"][1:3],
+            history,
+        )
+        self.assertEqual(
+            transport.calls[0]["messages"][3],
+            {
+                "role": "user",
+                "content": "What color did I say I liked?",
+            },
+        )
+
     def test_unknown_tool_fails_closed(self):
         transport = ScriptedTransport([
             tool_response(
