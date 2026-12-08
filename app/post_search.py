@@ -1,6 +1,8 @@
 import json
 import re
 
+from app.corpus_analysis import fetch_account_post_corpus
+from app.semantic_search import rank_posts_semantically
 from app.hive import (
     HiveError,
     _clean_post,
@@ -307,4 +309,51 @@ def search_account_posts(
         "posts_scanned": scanned,
         "matches_found": len(matches),
         "matches": matches[:max_results],
+    }
+
+
+def semantic_search_account_posts(
+    username,
+    query,
+    candidate_limit=100,
+    max_results=5,
+    provider=None,
+):
+    username = _normalize_username(username)
+    query = str(query).strip()
+
+    if not query:
+        raise ValueError(
+            "Semantic post-search query cannot be empty."
+        )
+
+    candidate_limit = max(
+        1,
+        min(int(candidate_limit), 200),
+    )
+    max_results = max(
+        1,
+        min(int(max_results), 10),
+    )
+
+    corpus = fetch_account_post_corpus(
+        username,
+        limit=candidate_limit,
+    )
+
+    matches = rank_posts_semantically(
+        query,
+        corpus["posts"],
+        max_results=max_results,
+        provider=provider,
+    )
+
+    return {
+        "source": corpus["source"],
+        "account": username,
+        "query": query,
+        "retrieval_type": "account_semantic_post_search",
+        "candidate_posts": corpus["retrieved_posts"],
+        "matches_found": len(matches),
+        "matches": matches,
     }
