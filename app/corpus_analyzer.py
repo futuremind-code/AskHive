@@ -414,7 +414,7 @@ def analyze_account_timeframe(
     username,
     question,
     batch_size=20,
-    max_scan=5000,
+    max_scan=33000,
     max_results=500,
     reference_time=None,
     progress=None,

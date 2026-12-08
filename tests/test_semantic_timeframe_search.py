@@ -55,7 +55,7 @@ class SemanticTimeframeSearchTests(unittest.TestCase):
                 "software development and AI",
                 start_time="START",
                 end_time="END",
-                max_scan=5000,
+                max_scan=33000,
                 max_candidates=500,
                 max_results=2,
                 provider=provider,
@@ -65,7 +65,7 @@ class SemanticTimeframeSearchTests(unittest.TestCase):
             "alice",
             start_time="START",
             end_time="END",
-            max_scan=5000,
+            max_scan=33000,
             max_results=500,
         )
 
@@ -143,7 +143,7 @@ class SemanticTimeframeSearchTests(unittest.TestCase):
             "alice",
             start_time="2026-01-01T00:00:00Z",
             end_time="2026-12-31T23:59:59Z",
-            max_scan=5000,
+            max_scan=33000,
             max_results=500,
         )
 

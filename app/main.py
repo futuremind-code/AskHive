@@ -363,7 +363,7 @@ def build_semantic_timeframe_evidence(
         concept,
         start_time=timeframe["start_time"],
         end_time=timeframe["end_time"],
-        max_scan=5000,
+        max_scan=33000,
         max_candidates=500,
         max_results=5,
     )

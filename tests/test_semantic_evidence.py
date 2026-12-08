@@ -64,7 +64,7 @@ class SemanticEvidenceTests(unittest.TestCase):
             "software development and artificial intelligence",
             start_time="START",
             end_time="END",
-            max_scan=5000,
+            max_scan=33000,
             max_candidates=500,
             max_results=5,
         )

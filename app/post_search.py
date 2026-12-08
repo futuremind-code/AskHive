@@ -367,7 +367,7 @@ def semantic_search_account_timeframe(
     query,
     start_time,
     end_time,
-    max_scan=5000,
+    max_scan=33000,
     max_candidates=500,
     max_results=5,
     provider=None,
@@ -382,7 +382,7 @@ def semantic_search_account_timeframe(
 
     max_scan = max(
         1,
-        min(int(max_scan), 20000),
+        min(int(max_scan), 33000),
     )
     max_candidates = max(
         1,

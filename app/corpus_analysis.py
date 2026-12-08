@@ -222,7 +222,7 @@ def fetch_account_posts_by_time(
     username,
     start_time=None,
     end_time=None,
-    max_scan=5000,
+    max_scan=33000,
     max_results=500,
     page_size=100,
 ):
@@ -241,7 +241,7 @@ def fetch_account_posts_by_time(
             "start_time must be earlier than or equal to end_time."
         )
 
-    max_scan = max(1, min(int(max_scan), 20000))
+    max_scan = max(1, min(int(max_scan), 33000))
     max_results = max(1, min(int(max_results), 2000))
     page_size = max(1, min(int(page_size), 20))
 
