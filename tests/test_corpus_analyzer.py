@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from app.corpus_analyzer import (
     CorpusAnalyzerError,
@@ -180,11 +180,14 @@ class CorpusAnalyzerTests(unittest.TestCase):
                 return_value={"answer": "historical answer"},
             ) as analyze,
         ):
+            cursor_store = Mock()
+
             result = analyze_account_timeframe(
                 "alice",
                 "What did @alice post about in January 2025?",
                 max_scan=5000,
                 max_results=500,
+                cursor_store=cursor_store,
             )
 
         self.assertEqual(
@@ -207,6 +210,7 @@ class CorpusAnalyzerTests(unittest.TestCase):
             end_time="END",
             max_scan=5000,
             max_results=500,
+            cursor_store=cursor_store,
         )
         analyze.assert_called_once_with(
             corpus,

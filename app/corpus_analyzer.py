@@ -419,6 +419,7 @@ def analyze_account_timeframe(
     reference_time=None,
     progress=None,
     mode="analysis",
+    cursor_store=None,
 ):
     timeframe = parse_timeframe(
         question,
@@ -439,6 +440,7 @@ def analyze_account_timeframe(
         end_time=timeframe["end_time"],
         max_scan=max_scan,
         max_results=max_results,
+        cursor_store=cursor_store,
     )
 
     if progress:

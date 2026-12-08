@@ -20,6 +20,7 @@ from app.hive import (
     HiveUnavailable,
     build_account_evidence,
 )
+from app.historical_cursor_cache import HistoricalCursorStore
 from app.llm import LLMError, generate
 from app.post_search import (
     search_account_posts,
@@ -35,6 +36,10 @@ from app.tool_agent import (
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
+HISTORICAL_CURSOR_DB = BASE_DIR / "historical_cursors.sqlite3"
+_historical_cursor_store = HistoricalCursorStore(
+    HISTORICAL_CURSOR_DB
+)
 
 # A Hive account may contain internal periods, but the final character
 # captured from natural language must be alphanumeric. This prevents a
@@ -366,6 +371,7 @@ def build_semantic_timeframe_evidence(
         max_scan=33000,
         max_candidates=500,
         max_results=5,
+        cursor_store=_historical_cursor_store,
     )
 
     matching_posts = []
@@ -491,6 +497,7 @@ def chat(request: ChatRequest):
                 message,
                 batch_size=20,
                 mode=timeframe_analysis_mode(message),
+                cursor_store=_historical_cursor_store,
             )
         except HiveUnavailable:
             return {

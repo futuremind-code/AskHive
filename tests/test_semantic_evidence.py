@@ -1,4 +1,6 @@
 import unittest
+
+import app.main as main
 from unittest.mock import patch
 
 from app.main import build_semantic_timeframe_evidence
@@ -67,6 +69,7 @@ class SemanticEvidenceTests(unittest.TestCase):
             max_scan=33000,
             max_candidates=500,
             max_results=5,
+            cursor_store=main._historical_cursor_store,
         )
 
         self.assertEqual(

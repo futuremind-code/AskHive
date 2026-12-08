@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from app.corpus_analysis import fetch_account_posts_by_time
 
@@ -160,6 +160,120 @@ class CorpusTimeRetrievalTests(unittest.TestCase):
         self.assertFalse(result["history_exhausted"])
         self.assertFalse(result["coverage_complete"])
         self.assertFalse(result["reached_start_boundary"])
+
+    def test_uses_safe_cursor_checkpoint_as_start_position(self):
+        cursor_store = Mock()
+        cursor_store.find_checkpoint.return_value = {
+            "account": "alice",
+            "cursor_author": "alice",
+            "cursor_permlink": "checkpoint-2019",
+            "cursor_created": "2019-01-05T00:00:00",
+        }
+
+        page = [
+            make_post(
+                "checkpoint-2019",
+                "2019-01-05T00:00:00",
+            ),
+            make_post(
+                "late-2018",
+                "2018-12-20T00:00:00",
+            ),
+            make_post(
+                "early-2018",
+                "2018-01-05T00:00:00",
+            ),
+            make_post(
+                "older",
+                "2017-12-31T00:00:00",
+            ),
+        ]
+
+        with patch(
+            "app.corpus_analysis._get_post_page",
+            return_value=page,
+        ) as mocked:
+            result = fetch_account_posts_by_time(
+                "alice",
+                start_time="2018-01-01T00:00:00Z",
+                end_time="2018-12-31T23:59:59Z",
+                page_size=20,
+                cursor_store=cursor_store,
+            )
+
+        cursor_store.find_checkpoint.assert_called_once_with(
+            account="alice",
+            target_end_time="2018-12-31T23:59:59+00:00",
+        )
+
+        first_call = mocked.call_args_list[0]
+
+        self.assertEqual(
+            first_call.kwargs["start_author"],
+            "alice",
+        )
+        self.assertEqual(
+            first_call.kwargs["start_permlink"],
+            "checkpoint-2019",
+        )
+
+        self.assertEqual(result["pages_requested"], 1)
+        self.assertEqual(result["posts_scanned"], 4)
+        self.assertEqual(result["retrieved_posts"], 2)
+        self.assertTrue(result["coverage_complete"])
+
+    def test_saves_page_cursor_checkpoints(self):
+        pages = [
+            [
+                make_post("p4", "2024-04-01T00:00:00"),
+                make_post("p3", "2024-03-01T00:00:00"),
+            ],
+            [
+                make_post("p3", "2024-03-01T00:00:00"),
+                make_post("p2", "2024-02-01T00:00:00"),
+            ],
+            [
+                make_post("p2", "2024-02-01T00:00:00"),
+                make_post("old", "2023-12-01T00:00:00"),
+            ],
+        ]
+        cursor_store = Mock()
+
+        with patch(
+            "app.corpus_analysis._get_post_page",
+            side_effect=pages,
+        ):
+            result = fetch_account_posts_by_time(
+                "alice",
+                start_time="2024-01-01T00:00:00Z",
+                end_time="2024-12-31T23:59:59Z",
+                page_size=2,
+                cursor_store=cursor_store,
+            )
+
+        self.assertTrue(result["coverage_complete"])
+        self.assertEqual(
+            cursor_store.save_checkpoint.call_count,
+            3,
+        )
+        cursor_store.save_checkpoint.assert_any_call(
+            account="alice",
+            cursor_author="alice",
+            cursor_permlink="p3",
+            cursor_created="2024-03-01T00:00:00",
+        )
+        cursor_store.save_checkpoint.assert_any_call(
+            account="alice",
+            cursor_author="alice",
+            cursor_permlink="p2",
+            cursor_created="2024-02-01T00:00:00",
+        )
+        cursor_store.save_checkpoint.assert_any_call(
+            account="alice",
+            cursor_author="alice",
+            cursor_permlink="old",
+            cursor_created="2023-12-01T00:00:00",
+        )
 
     def test_result_limit_continues_scanning_for_coverage(self):
         page = [

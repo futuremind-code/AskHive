@@ -1,4 +1,6 @@
 import unittest
+
+import app.main as main
 from datetime import datetime, timezone
 from unittest.mock import patch
 
@@ -122,6 +124,7 @@ class TimeframeRouteTests(unittest.TestCase):
             "What did @futuremind post about in January 2025?",
             batch_size=20,
             mode="content",
+            cursor_store=main._historical_cursor_store,
         )
         account_summary.assert_not_called()
 
@@ -375,6 +378,7 @@ class TimeframeRouteTests(unittest.TestCase):
             question,
             batch_size=20,
             mode="content",
+            cursor_store=main._historical_cursor_store,
         )
 
 

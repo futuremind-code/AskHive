@@ -230,6 +230,7 @@ def fetch_account_posts_by_time(
     max_scan=33000,
     max_results=500,
     page_size=100,
+    cursor_store=None,
 ):
     username = _normalize_username(username)
     start_time = _normalize_time_boundary(
@@ -260,6 +261,27 @@ def fetch_account_posts_by_time(
     scanned = 0
     start_author = None
     start_permlink = None
+    checkpoint_used = False
+    checkpoint_date = None
+
+    if cursor_store is not None and end_time is not None:
+        checkpoint = cursor_store.find_checkpoint(
+            account=username,
+            target_end_time=end_time.isoformat(),
+        )
+
+        if checkpoint is not None:
+            start_author = checkpoint.get("cursor_author")
+            start_permlink = checkpoint.get("cursor_permlink")
+            checkpoint_used = bool(
+                start_author and start_permlink
+            )
+
+            if checkpoint_used:
+                checkpoint_date = checkpoint.get(
+                    "cursor_created"
+                )
+
     start_boundary_crossed = start_time is None
     history_exhausted = False
     scan_limit_reached = False
@@ -329,12 +351,26 @@ def fetch_account_posts_by_time(
             else:
                 result_limit_reached = True
 
-        if crossed_start:
-            break
-
         last_post = page[-1]
         next_author = last_post.get("author")
         next_permlink = last_post.get("permlink")
+        next_created = last_post.get("created")
+
+        if (
+            cursor_store is not None
+            and next_author
+            and next_permlink
+            and next_created
+        ):
+            cursor_store.save_checkpoint(
+                account=username,
+                cursor_author=next_author,
+                cursor_permlink=next_permlink,
+                cursor_created=next_created,
+            )
+
+        if crossed_start:
+            break
 
         if not next_author or not next_permlink:
             history_exhausted = True
@@ -368,11 +404,14 @@ def fetch_account_posts_by_time(
 
     logger.info(
         "[HISTORICAL RETRIEVAL] "
-        "account=%s pages=%d scanned=%d matched=%d "
+        "account=%s checkpoint=%s checkpoint_date=%s "
+        "pages=%d scanned=%d matched=%d "
         "newest_scanned=%s oldest_scanned=%s "
         "coverage=%s history_exhausted=%s "
         "scan_limit=%s result_limit=%s elapsed=%.3fs",
         username,
+        checkpoint_used,
+        checkpoint_date,
         pages_requested,
         scanned,
         len(posts),

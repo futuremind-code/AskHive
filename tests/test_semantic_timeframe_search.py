@@ -67,6 +67,7 @@ class SemanticTimeframeSearchTests(unittest.TestCase):
             end_time="END",
             max_scan=33000,
             max_results=500,
+            cursor_store=None,
         )
 
         self.assertEqual(
@@ -145,6 +146,7 @@ class SemanticTimeframeSearchTests(unittest.TestCase):
             end_time="2026-12-31T23:59:59Z",
             max_scan=33000,
             max_results=500,
+            cursor_store=None,
         )
 
         self.assertEqual(

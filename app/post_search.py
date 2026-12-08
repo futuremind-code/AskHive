@@ -371,6 +371,7 @@ def semantic_search_account_timeframe(
     max_candidates=500,
     max_results=5,
     provider=None,
+    cursor_store=None,
 ):
     username = _normalize_username(username)
     query = str(query).strip()
@@ -399,6 +400,7 @@ def semantic_search_account_timeframe(
         end_time=end_time,
         max_scan=max_scan,
         max_results=max_candidates,
+        cursor_store=cursor_store,
     )
 
     if not corpus["coverage_complete"]:
