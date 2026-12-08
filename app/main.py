@@ -8,6 +8,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.abuse_protection import protect_chat_requests
+from app.comment_search import fetch_account_comments
+from app.comment_presenter import present_recent_comments
 from app.corpus_analyzer import (
     CorpusAnalyzerError,
     analyze_account_corpus,
@@ -75,6 +77,14 @@ POST_SEARCH_PATTERN = re.compile(
     r"post|posts|posted|write|writes|writing|"
     r"wrote|written|poem|poems|poetry|"
     r"article|articles|blog|blogs"
+    r")\b",
+    re.IGNORECASE,
+)
+
+COMMENT_SEARCH_PATTERN = re.compile(
+    r"\b("
+    r"comment|comments|commented|commenting|"
+    r"reply|replies|replied|replying"
     r")\b",
     re.IGNORECASE,
 )
@@ -299,6 +309,15 @@ def append_session_turn(
             del history[:-max_messages]
 
         state["updated_at"] = now
+
+
+def is_account_comment_request(message, username):
+    if not username:
+        return False
+
+    return bool(
+        COMMENT_SEARCH_PATTERN.search(message)
+    )
 
 
 def is_account_post_followup(message, current_account):
@@ -667,7 +686,33 @@ def chat(request: ChatRequest):
     evidence = None
     retrieval_type = None
 
-    if explicit_username:
+    if is_account_comment_request(message, username):
+        try:
+            evidence = fetch_account_comments(
+                username,
+                limit=20,
+            )
+            retrieval_type = "account_comments"
+        except HiveUnavailable:
+            return {
+                "status": "error",
+                "grounded": False,
+                "answer": (
+                    "Ask Hive could not reach the Hive blockchain "
+                    "right now. Please try again shortly."
+                ),
+            }
+        except (HiveError, ValueError):
+            return {
+                "status": "error",
+                "grounded": False,
+                "answer": (
+                    "Ask Hive could not retrieve that account's "
+                    "comments right now."
+                ),
+            }
+
+    elif explicit_username:
         try:
             evidence = build_account_evidence(explicit_username)
             retrieval_type = "account_summary"
@@ -732,6 +777,29 @@ def chat(request: ChatRequest):
             }
 
     try:
+        if (
+            evidence is not None
+            and retrieval_type == "account_comments"
+        ):
+            answer = present_recent_comments(
+                evidence,
+                limit=5,
+            )
+
+            append_session_turn(
+                session_id,
+                message,
+                answer,
+            )
+
+            return {
+                "status": "ok",
+                "grounded": True,
+                "account": username,
+                "retrieval_type": retrieval_type,
+                "answer": answer,
+            }
+
         if evidence is not None:
             answer = generate(
                 message,

@@ -142,6 +142,43 @@ Strict rules:
   only newer posts. Absence from the supplied evidence is not evidence of
   historical inactivity.
 - When discussing a recent post, include its supplied link when useful.
+- When the evidence retrieval_type is account_comments, treat the comments
+  as a bounded set of recent comments authored by the requested account,
+  not as the account's complete comment history.
+- For account_comments evidence, parent_author identifies the author of the
+  immediate parent content. Do not automatically describe parent_author as
+  the author of the root post.
+- For account_comments evidence, parent_permlink identifies the immediate
+  parent content, which may be either a root post or another comment.
+- For account_comments evidence, depth 1 means the comment directly replies
+  to root content. A depth greater than 1 means it is a nested reply within
+  a discussion thread.
+- When the supplied comment has depth 1, wording such as "a direct comment
+  on content by @parent_author" is supported.
+- When the supplied comment has depth greater than 1, describe it as a
+  reply to @parent_author within a discussion thread. Do not call it a
+  comment on that person's post unless separate evidence establishes that.
+- Do not claim or imply that the supplied comments are a complete list of
+  the account's recent comments or complete comment history.
+- When answering from account_comments evidence, the opening sentence MUST
+  use bounded wording. Prefer: "Here are some of the recent comments
+  retrieved for @account from Hive's public API."
+- Do not introduce account_comments evidence with exhaustive wording such as
+  "here are the recent comments made by @account" or "these are the recent
+  comments by @account."
+- For account_comments evidence, use the supplied deterministic
+  relationship field instead of reinterpreting depth or parent fields.
+- relationship=direct_reply_to_root_content means the item directly replies
+  to root content. Do not identify the root-post author unless the supplied
+  evidence explicitly establishes that identity.
+- relationship=nested_reply_to_comment means the item replies to the
+  immediate parent comment authored by immediate_parent_author within a
+  discussion thread. Do not describe that parent as the root post.
+- relationship=unknown means the evidence does not establish the comment's
+  exact relationship. Do not guess it.
+- scope=bounded_recent_sample means the supplied comments are only a bounded
+  recent sample. The opening sentence must not describe them as the complete
+  set of recent comments.
 - State that the information was retrieved from Hive's public API.
 - Keep the answer friendly, natural, and reasonably concise.
 """.strip()
