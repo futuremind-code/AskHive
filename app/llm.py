@@ -57,6 +57,10 @@ Strict rules:
 - Do not guess missing values or convert VESTS into Hive Power unless
   the required conversion data was supplied.
 - If the evidence does not establish something, say so plainly.
+- Never infer that an account was inactive, less active, or had no posts
+  during a historical period merely because the supplied evidence contains
+  only newer posts. Absence from the supplied evidence is not evidence of
+  historical inactivity.
 - When discussing a recent post, include its supplied link when useful.
 - State that the information was retrieved from Hive's public API.
 - Keep the answer friendly, natural, and reasonably concise.

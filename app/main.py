@@ -78,6 +78,14 @@ POST_SEARCH_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+HISTORICAL_ACCOUNT_PATTERN = re.compile(
+    r"\b("
+    r"back\s+in|"
+    r"back\s+in\s+the\s+year"
+    r")\b",
+    re.IGNORECASE,
+)
+
 FOLLOWUP_REFERENCE_PATTERN = re.compile(
     r"\b("
     r"he|his|him|she|her|hers|they|their|them|"
@@ -306,10 +314,13 @@ def is_account_timeframe_request(message, username):
     if not username:
         return False
 
-    if not POST_SEARCH_PATTERN.search(message):
+    if parse_timeframe(message) is None:
         return False
 
-    return parse_timeframe(message) is not None
+    return bool(
+        POST_SEARCH_PATTERN.search(message)
+        or HISTORICAL_ACCOUNT_PATTERN.search(message)
+    )
 
 
 def is_account_semantic_timeframe_request(

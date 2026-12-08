@@ -226,6 +226,49 @@ class TimeframeRouteTests(unittest.TestCase):
         self.assertNotIn("message", state)
         self.assertNotIn("error", state)
 
+    def test_named_account_and_past_year_routes_historically(self):
+        question = (
+            "tell me something about @futuremind "
+            "back in the year 2019"
+        )
+
+        result_packet = {
+            "timeframe_text": "2019",
+            "requested_start_time": "2019-01-01T00:00:00+00:00",
+            "requested_end_time": "2019-12-31T23:59:59+00:00",
+            "posts_scanned": 50,
+            "retrieved_posts": 10,
+            "coverage_complete": True,
+            "oldest_post_date": "2019-01-05T00:00:00",
+            "newest_post_date": "2019-12-20T00:00:00",
+            "answer": "Historical answer",
+        }
+
+        with (
+            patch(
+                "app.main.analyze_account_timeframe",
+                return_value=result_packet,
+            ) as timeframe_analysis,
+            patch(
+                "app.main.build_account_evidence",
+            ) as account_summary,
+        ):
+            result = chat(
+                ChatRequest(message=question)
+            )
+
+        self.assertEqual(
+            result["retrieval_type"],
+            "account_timeframe_analysis",
+        )
+        self.assertEqual(
+            result["answer"],
+            "Historical answer",
+        )
+
+        timeframe_analysis.assert_called_once()
+        account_summary.assert_not_called()
+
     def test_chat_keeps_ordinary_account_summary_without_timeframe(self):
         evidence = {
             "source": "Hive blockchain public API",
