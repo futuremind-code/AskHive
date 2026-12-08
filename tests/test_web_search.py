@@ -31,6 +31,7 @@ class WebSearchTests(unittest.TestCase):
                     "title": "Result One",
                     "url": "https://example.com/one",
                     "content": "First relevant passage.",
+                    "published_date": "Mon, 07 Dec 2026 12:00:00 GMT",
                     "score": 0.91,
                 },
                 {
@@ -77,6 +78,7 @@ class WebSearchTests(unittest.TestCase):
                 "title": "Result One",
                 "url": "https://example.com/one",
                 "content": "First relevant passage.",
+                "published_date": "Mon, 07 Dec 2026 12:00:00 GMT",
             },
         )
 
@@ -95,6 +97,71 @@ class WebSearchTests(unittest.TestCase):
             request.headers["Authorization"],
             "Bearer test-key",
         )
+
+    def test_latest_news_query_uses_news_topic(self):
+        payload = {"results": []}
+
+        with (
+            patch.dict(
+                os.environ,
+                {"TAVILY_API_KEY": "test-key"},
+            ),
+            patch(
+                "app.web_search.urllib.request.urlopen",
+                return_value=FakeResponse(payload),
+            ) as urlopen,
+        ):
+            search_web(
+                "latest developments in artificial intelligence"
+            )
+
+        request = urlopen.call_args.args[0]
+        body = json.loads(request.data.decode("utf-8"))
+
+        self.assertEqual(body["topic"], "news")
+        self.assertTrue(body["include_published_date"])
+
+    def test_explicit_news_query_uses_news_topic(self):
+        payload = {"results": []}
+
+        with (
+            patch.dict(
+                os.environ,
+                {"TAVILY_API_KEY": "test-key"},
+            ),
+            patch(
+                "app.web_search.urllib.request.urlopen",
+                return_value=FakeResponse(payload),
+            ) as urlopen,
+        ):
+            search_web("news about artificial intelligence")
+
+        request = urlopen.call_args.args[0]
+        body = json.loads(request.data.decode("utf-8"))
+
+        self.assertEqual(body["topic"], "news")
+        self.assertTrue(body["include_published_date"])
+
+    def test_general_lookup_keeps_general_topic(self):
+        payload = {"results": []}
+
+        with (
+            patch.dict(
+                os.environ,
+                {"TAVILY_API_KEY": "test-key"},
+            ),
+            patch(
+                "app.web_search.urllib.request.urlopen",
+                return_value=FakeResponse(payload),
+            ) as urlopen,
+        ):
+            search_web("how neural networks work")
+
+        request = urlopen.call_args.args[0]
+        body = json.loads(request.data.decode("utf-8"))
+
+        self.assertEqual(body["topic"], "general")
+        self.assertFalse(body["include_published_date"])
 
     def test_result_limit_is_clamped_to_five(self):
         payload = {"results": []}

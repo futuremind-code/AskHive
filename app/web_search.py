@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import urllib.error
 import urllib.request
 
@@ -10,6 +11,11 @@ TAVILY_SEARCH_URL = "https://api.tavily.com/search"
 DEFAULT_TIMEOUT = 15
 MAX_RESULTS = 5
 MAX_CONTENT_CHARS = 1200
+
+NEWS_QUERY_PATTERN = re.compile(
+    r"\b(?:news|latest|recent|today|breaking)\b",
+    re.IGNORECASE,
+)
 
 
 class WebSearchError(RuntimeError):
@@ -49,10 +55,16 @@ def search_web(
         min(int(max_results), MAX_RESULTS),
     )
 
+    is_news_query = bool(
+        NEWS_QUERY_PATTERN.search(query)
+    )
+
     payload = {
         "query": query,
         "search_depth": "basic",
         "max_results": max_results,
+        "topic": "news" if is_news_query else "general",
+        "include_published_date": is_news_query,
         "include_answer": False,
         "include_raw_content": False,
     }
@@ -118,11 +130,22 @@ def search_web(
         if not title or not url:
             continue
 
-        normalized.append({
+        normalized_result = {
             "title": title,
             "url": url,
             "content": content[:MAX_CONTENT_CHARS],
-        })
+        }
+
+        published_date = _clean_text(
+            item.get("published_date")
+        )
+
+        if published_date:
+            normalized_result["published_date"] = (
+                published_date
+            )
+
+        normalized.append(normalized_result)
 
     return {
         "source": "Tavily web search",
