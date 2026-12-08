@@ -472,11 +472,19 @@ def progress(progress_id: str):
     return state
 
 
-@app.post("/api/chat")
-def chat(request: ChatRequest):
-    message = request.message.strip()
-    session_id = request.session_id
-    progress_id = request.progress_id
+def answer_question(
+    message,
+    session_id=None,
+    progress_id=None,
+):
+    """
+    Run the shared Ask Hive question-answering engine.
+
+    This boundary is transport-agnostic so it can be used by the
+    FastAPI website, Discord, and other future adapters.
+    """
+
+    message = str(message).strip()
     history = get_session_history(session_id)
 
     progress_callback = None
@@ -886,6 +894,17 @@ def chat(request: ChatRequest):
         "tools_used": list(result.tools_used),
         "answer": result.answer,
     }
+
+
+@app.post("/api/chat")
+def chat(request: ChatRequest):
+    """Adapt a validated HTTP chat request to the shared engine."""
+
+    return answer_question(
+        request.message,
+        session_id=request.session_id,
+        progress_id=request.progress_id,
+    )
 
 
 @app.get("/", include_in_schema=False)
