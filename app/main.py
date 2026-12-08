@@ -21,7 +21,11 @@ from app.hive import (
     build_account_evidence,
 )
 from app.llm import LLMError, generate
-from app.post_search import search_account_posts
+from app.post_search import (
+    search_account_posts,
+    semantic_search_account_timeframe,
+)
+from app.semantic_query import extract_semantic_concept
 from app.tool_agent import (
     ToolAgent,
     ToolAgentError,
@@ -239,6 +243,61 @@ def build_post_search_evidence(username, message):
         "posts_scanned": result["posts_scanned"],
         "matches_found": result["matches_found"],
         "matching_posts": result["matches"],
+    }
+
+
+def build_semantic_timeframe_evidence(
+    username,
+    message,
+):
+    timeframe = parse_timeframe(message)
+    concept = extract_semantic_concept(message)
+
+    if timeframe is None:
+        raise ValueError(
+            "The question does not contain a supported timeframe."
+        )
+
+    if not concept:
+        raise ValueError(
+            "The question does not contain a semantic search concept."
+        )
+
+    result = semantic_search_account_timeframe(
+        username,
+        concept,
+        start_time=timeframe["start_time"],
+        end_time=timeframe["end_time"],
+        max_scan=5000,
+        max_candidates=500,
+        max_results=5,
+    )
+
+    matching_posts = []
+
+    for post in result["matches"]:
+        matching_posts.append({
+            "author": post.get("author"),
+            "title": post.get("title"),
+            "created": post.get("created"),
+            "community": post.get("community"),
+            "body_excerpt": post.get("body_excerpt"),
+            "url": post.get("url"),
+        })
+
+    return {
+        "source": result["source"],
+        "retrieval_type": "account_timeframe_semantic_search",
+        "account": username,
+        "timeframe": timeframe["matched_text"],
+        "semantic_concept": concept,
+        "requested_start_time": result["requested_start_time"],
+        "requested_end_time": result["requested_end_time"],
+        "posts_scanned": result["posts_scanned"],
+        "candidate_posts": result["candidate_posts"],
+        "coverage_complete": result["coverage_complete"],
+        "matches_found": result["matches_found"],
+        "matching_posts": matching_posts,
     }
 
 
