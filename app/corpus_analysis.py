@@ -1,4 +1,10 @@
+import logging
+import time
+
 from app.hive import HiveError, _clean_post, _normalize_username, rpc_call
+
+
+logger = logging.getLogger(__name__)
 
 
 DEFAULT_POST_LIMIT = 200
@@ -69,7 +75,6 @@ def fetch_account_post_corpus(
             start_author=start_author,
             start_permlink=start_permlink,
         )
-
         if not page:
             break
 
@@ -245,6 +250,11 @@ def fetch_account_posts_by_time(
     max_results = max(1, min(int(max_results), 2000))
     page_size = max(1, min(int(page_size), 20))
 
+    retrieval_started = time.monotonic()
+    pages_requested = 0
+    newest_scanned_date = None
+    oldest_scanned_date = None
+
     posts = []
     seen = set()
     scanned = 0
@@ -267,6 +277,7 @@ def fetch_account_posts_by_time(
             start_author=start_author,
             start_permlink=start_permlink,
         )
+        pages_requested += 1
 
         if not page:
             history_exhausted = True
@@ -298,6 +309,12 @@ def fetch_account_posts_by_time(
 
             scanned += 1
             created = _post_created_time(post)
+            created_text = post.get("created")
+
+            if newest_scanned_date is None:
+                newest_scanned_date = created_text
+
+            oldest_scanned_date = created_text
 
             if end_time and created > end_time:
                 continue
@@ -345,6 +362,30 @@ def fetch_account_posts_by_time(
     if scanned >= max_scan and not coverage_complete:
         scan_limit_reached = True
 
+    elapsed_seconds = round(
+        time.monotonic() - retrieval_started,
+        3,
+    )
+
+    logger.info(
+        "[HISTORICAL RETRIEVAL] "
+        "account=%s pages=%d scanned=%d matched=%d "
+        "newest_scanned=%s oldest_scanned=%s "
+        "coverage=%s history_exhausted=%s "
+        "scan_limit=%s result_limit=%s elapsed=%.3fs",
+        username,
+        pages_requested,
+        scanned,
+        len(posts),
+        newest_scanned_date,
+        oldest_scanned_date,
+        coverage_complete,
+        history_exhausted,
+        scan_limit_reached,
+        result_limit_reached,
+        elapsed_seconds,
+    )
+
     return {
         "source": "Hive blockchain public API",
         "account": username,
@@ -360,6 +401,10 @@ def fetch_account_posts_by_time(
         ),
         "posts_scanned": scanned,
         "retrieved_posts": len(posts),
+        "pages_requested": pages_requested,
+        "newest_scanned_date": newest_scanned_date,
+        "oldest_scanned_date": oldest_scanned_date,
+        "elapsed_seconds": elapsed_seconds,
         "start_boundary_crossed": start_boundary_crossed,
         "history_exhausted": history_exhausted,
         "coverage_complete": coverage_complete,

@@ -93,6 +93,19 @@ class CorpusTimeRetrievalTests(unittest.TestCase):
         self.assertTrue(result["coverage_complete"])
         self.assertTrue(result["reached_start_boundary"])
         self.assertEqual(mocked.call_count, 4)
+        self.assertEqual(result["pages_requested"], 4)
+        self.assertEqual(
+            result["newest_scanned_date"],
+            "2024-04-01T00:00:00",
+        )
+        self.assertEqual(
+            result["oldest_scanned_date"],
+            "2023-12-01T00:00:00",
+        )
+        self.assertGreaterEqual(
+            result["elapsed_seconds"],
+            0.0,
+        )
 
     def test_reports_scan_limit_truncation(self):
         page = [
