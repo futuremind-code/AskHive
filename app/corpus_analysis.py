@@ -265,7 +265,7 @@ def fetch_account_posts_by_time(
     scan_limit_reached = False
     result_limit_reached = False
 
-    while scanned < max_scan and len(posts) < max_results:
+    while scanned < max_scan:
         request_limit = min(
             page_size,
             max_scan - scanned,
@@ -324,13 +324,12 @@ def fetch_account_posts_by_time(
                 crossed_start = True
                 break
 
-            posts.append(_clean_post(post))
-
-            if len(posts) >= max_results:
+            if len(posts) < max_results:
+                posts.append(_clean_post(post))
+            else:
                 result_limit_reached = True
-                break
 
-        if crossed_start or result_limit_reached:
+        if crossed_start:
             break
 
         last_post = page[-1]

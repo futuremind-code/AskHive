@@ -161,6 +161,42 @@ class CorpusTimeRetrievalTests(unittest.TestCase):
         self.assertFalse(result["coverage_complete"])
         self.assertFalse(result["reached_start_boundary"])
 
+    def test_result_limit_continues_scanning_for_coverage(self):
+        page = [
+            make_post("p4", "2024-04-01T00:00:00"),
+            make_post("p3", "2024-03-01T00:00:00"),
+            make_post("p2", "2024-02-01T00:00:00"),
+            make_post("p1", "2024-01-01T00:00:00"),
+            make_post("older", "2023-12-01T00:00:00"),
+        ]
+
+        with patch(
+            "app.corpus_analysis._get_post_page",
+            return_value=page,
+        ):
+            result = fetch_account_posts_by_time(
+                "alice",
+                start_time="2024-01-01T00:00:00Z",
+                end_time="2024-12-31T23:59:59Z",
+                max_results=2,
+                page_size=5,
+            )
+
+        self.assertEqual(result["retrieved_posts"], 2)
+        self.assertEqual(
+            [post["title"] for post in result["posts"]],
+            ["P4", "P3"],
+        )
+        self.assertEqual(result["posts_scanned"], 5)
+        self.assertTrue(result["result_limit_reached"])
+        self.assertTrue(result["start_boundary_crossed"])
+        self.assertTrue(result["coverage_complete"])
+        self.assertFalse(result["scan_limit_reached"])
+        self.assertEqual(
+            result["oldest_scanned_date"],
+            "2023-12-01T00:00:00",
+        )
+
     def test_rejects_reversed_time_range(self):
         with self.assertRaisesRegex(
             ValueError,
