@@ -291,6 +291,67 @@ class ToolAgentTests(unittest.TestCase):
             final_messages[-1]["content"],
         )
 
+    def test_web_search_answer_appends_exact_supplied_sources(self):
+        evidence = {
+            "source": "Tavily web search",
+            "retrieval_type": "web_search",
+            "query": "latest artificial intelligence news",
+            "results": [
+                {
+                    "title": "First Source",
+                    "url": "https://example.com/first",
+                    "content": "First source evidence.",
+                },
+                {
+                    "title": "Second Source",
+                    "url": "https://example.org/second",
+                    "content": "Second source evidence.",
+                },
+            ],
+        }
+
+        transport = ScriptedTransport([
+            text_response(
+                "Here is the web-grounded analysis."
+            ),
+        ])
+
+        answer = ToolAgent(
+            transport=transport
+        )._render_general_result(
+            "What is the latest AI news?",
+            [evidence],
+        )
+
+        self.assertEqual(
+            answer,
+            (
+                "Here is the web-grounded analysis.\n\n"
+                "Sources:\n"
+                "[1] First Source — https://example.com/first\n"
+                "[2] Second Source — https://example.org/second"
+            ),
+        )
+
+    def test_non_web_answer_does_not_append_sources(self):
+        transport = ScriptedTransport([
+            text_response(
+                "Pretty good! I've been busy today."
+            ),
+        ])
+
+        answer = ToolAgent(
+            transport=transport
+        )._render_general_result(
+            "How are you today?",
+            [],
+        )
+
+        self.assertEqual(
+            answer,
+            "Pretty good! I've been busy today.",
+        )
+
     @patch(
         "app.tool_agent.search_web",
         create=True,
@@ -352,7 +413,9 @@ class ToolAgentTests(unittest.TestCase):
             result.answer,
             (
                 "Here is the latest AI information "
-                "from the retrieved source."
+                "from the retrieved source.\n\n"
+                "Sources:\n"
+                "[1] AI News — https://example.com/ai-news"
             ),
         )
 
