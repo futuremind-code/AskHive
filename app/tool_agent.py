@@ -820,9 +820,9 @@ class ToolAgent:
                     "Web extract URLs must be a list."
                 )
 
-            if not 1 <= len(urls) <= 3:
+            if not urls:
                 raise ToolAgentRoutingError(
-                    "Web extract requires one to three URLs."
+                    "Web extract requires at least one URL."
                 )
 
             if (
@@ -877,8 +877,10 @@ class ToolAgent:
                     "by the prior web search."
                 )
 
+            selected_urls = requested_urls[:3]
+
             return extract_web(
-                requested_urls,
+                selected_urls,
                 query=query.strip(),
             ), None
 

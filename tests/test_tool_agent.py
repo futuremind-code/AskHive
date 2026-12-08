@@ -731,6 +731,72 @@ class ToolAgentTests(unittest.TestCase):
 
     @patch("app.tool_agent.extract_web")
     @patch("app.tool_agent.search_web")
+    def test_web_extract_caps_authorized_search_urls_to_three(
+        self,
+        mock_search,
+        mock_extract,
+    ):
+        urls = [
+            f"https://example.com/{index}"
+            for index in range(5)
+        ]
+
+        mock_search.return_value = {
+            "source": "Tavily web search",
+            "retrieval_type": "web_search",
+            "query": "latest AI developments",
+            "results": [
+                {
+                    "title": f"Source {index}",
+                    "url": url,
+                    "content": f"Search evidence {index}.",
+                }
+                for index, url in enumerate(urls)
+            ],
+        }
+
+        mock_extract.return_value = {
+            "source": "Tavily web extract",
+            "retrieval_type": "web_extract",
+            "query": "latest AI developments",
+            "results": [
+                {
+                    "url": urls[0],
+                    "content": "Detailed extracted evidence.",
+                },
+            ],
+            "failed_results": [],
+        }
+
+        transport = ScriptedTransport([
+            tool_response(
+                "get_web_search",
+                {"query": "latest AI developments"},
+            ),
+            tool_response(
+                "get_web_extract",
+                {
+                    "urls": urls,
+                    "query": "latest AI developments",
+                },
+            ),
+            text_response("Research complete."),
+            text_response(
+                "Detailed finding supported by [1]."
+            ),
+        ])
+
+        ToolAgent(transport=transport).answer(
+            "Research the latest AI developments in detail."
+        )
+
+        mock_extract.assert_called_once_with(
+            urls[:3],
+            query="latest AI developments",
+        )
+
+    @patch("app.tool_agent.extract_web")
+    @patch("app.tool_agent.search_web")
     def test_web_extract_rejects_url_not_returned_by_search(
         self,
         mock_search,
