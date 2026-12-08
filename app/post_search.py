@@ -1,7 +1,10 @@
 import json
 import re
 
-from app.corpus_analysis import fetch_account_post_corpus
+from app.corpus_analysis import (
+    fetch_account_post_corpus,
+    fetch_account_posts_by_time,
+)
 from app.semantic_search import rank_posts_semantically
 from app.hive import (
     HiveError,
@@ -354,6 +357,73 @@ def semantic_search_account_posts(
         "query": query,
         "retrieval_type": "account_semantic_post_search",
         "candidate_posts": corpus["retrieved_posts"],
+        "matches_found": len(matches),
+        "matches": matches,
+    }
+
+
+def semantic_search_account_timeframe(
+    username,
+    query,
+    start_time,
+    end_time,
+    max_scan=5000,
+    max_candidates=500,
+    max_results=5,
+    provider=None,
+):
+    username = _normalize_username(username)
+    query = str(query).strip()
+
+    if not query:
+        raise ValueError(
+            "Semantic timeframe query cannot be empty."
+        )
+
+    max_scan = max(
+        1,
+        min(int(max_scan), 20000),
+    )
+    max_candidates = max(
+        1,
+        min(int(max_candidates), 2000),
+    )
+    max_results = max(
+        1,
+        min(int(max_results), 10),
+    )
+
+    corpus = fetch_account_posts_by_time(
+        username,
+        start_time=start_time,
+        end_time=end_time,
+        max_scan=max_scan,
+        max_results=max_candidates,
+    )
+
+    if not corpus["coverage_complete"]:
+        raise HiveError(
+            "Ask Hive could not completely cover the requested "
+            "timeframe within the retrieval safety limits."
+        )
+
+    matches = rank_posts_semantically(
+        query,
+        corpus["posts"],
+        max_results=max_results,
+        provider=provider,
+    )
+
+    return {
+        "source": corpus["source"],
+        "account": username,
+        "query": query,
+        "retrieval_type": "account_timeframe_semantic_search",
+        "requested_start_time": corpus["requested_start_time"],
+        "requested_end_time": corpus["requested_end_time"],
+        "posts_scanned": corpus["posts_scanned"],
+        "candidate_posts": corpus["retrieved_posts"],
+        "coverage_complete": corpus["coverage_complete"],
         "matches_found": len(matches),
         "matches": matches,
     }
