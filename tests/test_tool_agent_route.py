@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from app.hive import HiveUnavailable
 from app.llm import LLMError
+from app.web_search import WebSearchError
 from app.main import ChatRequest, chat
 from app.tool_agent import (
     ToolAgentResult,
@@ -108,6 +109,35 @@ class ToolAgentRouteTests(unittest.TestCase):
         self.assertFalse(response["grounded"])
         self.assertIn(
             "could not reach the Hive blockchain",
+            response["answer"],
+        )
+
+    @patch("app.main._tool_agent")
+    def test_web_search_failure_returns_controlled_error(
+        self,
+        mock_agent,
+    ):
+        mock_agent.answer.side_effect = WebSearchError(
+            "Tavily web search request failed."
+        )
+
+        response = chat(
+            ChatRequest(
+                message=(
+                    "What is the latest news in "
+                    "artificial intelligence?"
+                )
+            )
+        )
+
+        self.assertEqual(response["status"], "error")
+        self.assertFalse(response["grounded"])
+        self.assertEqual(
+            response["retrieval_type"],
+            "web_search",
+        )
+        self.assertIn(
+            "could not reach web search",
             response["answer"],
         )
 

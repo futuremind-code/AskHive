@@ -28,6 +28,7 @@ from app.post_search import (
     semantic_search_account_timeframe,
 )
 from app.semantic_query import extract_semantic_concept
+from app.web_search import WebSearchError
 from app.tool_agent import (
     ToolAgent,
     ToolAgentError,
@@ -764,6 +765,16 @@ def chat(request: ChatRequest):
             "status": "ok",
             "grounded": True,
             "answer": "I could not find that Hive account.",
+        }
+    except WebSearchError:
+        return {
+            "status": "error",
+            "grounded": False,
+            "retrieval_type": "web_search",
+            "answer": (
+                "Ask Hive could not reach web search right now. "
+                "Please try again shortly."
+            ),
         }
     except (HiveError, ToolAgentError, ValueError):
         return {

@@ -1,0 +1,132 @@
+from __future__ import annotations
+
+import json
+import os
+import urllib.error
+import urllib.request
+
+
+TAVILY_SEARCH_URL = "https://api.tavily.com/search"
+DEFAULT_TIMEOUT = 15
+MAX_RESULTS = 5
+MAX_CONTENT_CHARS = 1200
+
+
+class WebSearchError(RuntimeError):
+    pass
+
+
+def _clean_text(value):
+    if not isinstance(value, str):
+        return ""
+
+    return value.strip()
+
+
+def search_web(
+    query,
+    *,
+    max_results=5,
+    timeout=DEFAULT_TIMEOUT,
+):
+    if not isinstance(query, str):
+        raise TypeError("Web search query must be a string.")
+
+    query = query.strip()
+
+    if not query:
+        raise ValueError("Web search query cannot be empty.")
+
+    api_key = os.environ.get("TAVILY_API_KEY", "").strip()
+
+    if not api_key:
+        raise WebSearchError(
+            "Tavily web search is not configured."
+        )
+
+    max_results = max(
+        1,
+        min(int(max_results), MAX_RESULTS),
+    )
+
+    payload = {
+        "query": query,
+        "search_depth": "basic",
+        "max_results": max_results,
+        "include_answer": False,
+        "include_raw_content": False,
+    }
+
+    request = urllib.request.Request(
+        TAVILY_SEARCH_URL,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+        },
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(
+            request,
+            timeout=timeout,
+        ) as response:
+            raw = response.read()
+    except (
+        urllib.error.HTTPError,
+        urllib.error.URLError,
+        TimeoutError,
+        OSError,
+    ) as exc:
+        raise WebSearchError(
+            "Tavily web search request failed."
+        ) from exc
+
+    try:
+        result = json.loads(raw.decode("utf-8"))
+    except (
+        UnicodeDecodeError,
+        json.JSONDecodeError,
+    ) as exc:
+        raise WebSearchError(
+            "Tavily returned an invalid response."
+        ) from exc
+
+    if not isinstance(result, dict):
+        raise WebSearchError(
+            "Tavily returned an unexpected response."
+        )
+
+    raw_results = result.get("results")
+
+    if not isinstance(raw_results, list):
+        raise WebSearchError(
+            "Tavily returned an unexpected response."
+        )
+
+    normalized = []
+
+    for item in raw_results[:max_results]:
+        if not isinstance(item, dict):
+            continue
+
+        title = _clean_text(item.get("title"))
+        url = _clean_text(item.get("url"))
+        content = _clean_text(item.get("content"))
+
+        if not title or not url:
+            continue
+
+        normalized.append({
+            "title": title,
+            "url": url,
+            "content": content[:MAX_CONTENT_CHARS],
+        })
+
+    return {
+        "source": "Tavily web search",
+        "retrieval_type": "web_search",
+        "query": query,
+        "results": normalized,
+    }

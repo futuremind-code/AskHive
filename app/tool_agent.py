@@ -26,6 +26,7 @@ from app.protocol_knowledge import (
     validate_evidence_coverage,
 )
 from app.protocol_presenter import render_protocol_answer
+from app.web_search import search_web
 
 
 DEFAULT_MAX_TOOL_ROUNDS = 3
@@ -75,11 +76,21 @@ Tool roles:
   VESTS, VESTS conversion, powering up, powering down, HIVE, HBD, HIVE/HBD
   conversions, HBD savings, Resource Credits, RC regeneration, RC use,
   and RC transaction mechanics.
+- get_web_search: current or external information from the public web when
+  reliable information beyond the model's built-in knowledge is needed.
 
 Rules:
 - Use get_hive_account for questions about a named Hive account.
 - Use get_current_hive_witness_state for current witness-state questions.
 - Use get_hive_protocol_facts for Hive protocol questions.
+- Use get_web_search when the user explicitly asks to search, look up, find,
+  research, verify, or check something online, or when the answer depends on
+  current or recent external information.
+- Prefer the dedicated Hive tools over web search when the requested
+  information is specifically available from Hive account, witness, or
+  deterministic Hive protocol evidence.
+- Do not use web search for ordinary conversation, personal opinions, or
+  creative writing that does not require external information.
 - Do not use a Hive tool for unrelated conversation or creative writing.
 - Do not invent tool names or arguments.
 """.strip()
@@ -241,6 +252,30 @@ TOOL_SCHEMAS = [
                     },
                 },
                 "required": ["topic"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_web_search",
+            "description": (
+                "Search the public web for current, recent, external, "
+                "or explicitly requested online information."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": (
+                            "Concise web search query that preserves "
+                            "the user's information need."
+                        ),
+                    },
+                },
+                "required": ["query"],
                 "additionalProperties": False,
             },
         },
@@ -672,6 +707,31 @@ class ToolAgent:
 
             return get_hive_protocol_knowledge(
                 canonical_topic
+            ), None
+
+        if name == "get_web_search":
+            if set(arguments) != {"query"}:
+                raise ToolAgentRoutingError(
+                    "get_web_search requires only query."
+                )
+
+            query = arguments["query"]
+
+            if not isinstance(query, str):
+                raise ToolAgentRoutingError(
+                    "Web search query must be a string."
+                )
+
+            query = query.strip()
+
+            if not query:
+                raise ToolAgentRoutingError(
+                    "Web search query cannot be empty."
+                )
+
+            return search_web(
+                query,
+                max_results=5,
             ), None
 
         raise ToolAgentRoutingError(

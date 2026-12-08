@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from app.hive import HiveUnavailable
 from app.llm import LLMError
+from app.web_search import WebSearchError
 from app.tool_agent import (
     GENERAL_FINAL_SYSTEM_PROMPT,
     ToolAgent,
@@ -289,6 +290,158 @@ class ToolAgentTests(unittest.TestCase):
             "What color did I say I liked?",
             final_messages[-1]["content"],
         )
+
+    @patch(
+        "app.tool_agent.search_web",
+        create=True,
+    )
+    def test_routes_current_general_question_to_web_search(
+        self,
+        mock_search,
+    ):
+        mock_search.return_value = {
+            "source": "Tavily web search",
+            "retrieval_type": "web_search",
+            "query": "latest artificial intelligence news",
+            "results": [
+                {
+                    "title": "AI News",
+                    "url": "https://example.com/ai-news",
+                    "content": "A current AI development.",
+                },
+            ],
+        }
+
+        transport = ScriptedTransport([
+            tool_response(
+                "get_web_search",
+                {
+                    "query": (
+                        "latest artificial intelligence news"
+                    ),
+                },
+            ),
+            text_response(
+                "Router finished after web retrieval."
+            ),
+            text_response(
+                "Here is the latest AI information "
+                "from the retrieved source."
+            ),
+        ])
+
+        result = ToolAgent(transport=transport).answer(
+            "What is the latest news in artificial intelligence?"
+        )
+
+        mock_search.assert_called_once_with(
+            "latest artificial intelligence news",
+            max_results=5,
+        )
+
+        self.assertTrue(result.grounded)
+        self.assertEqual(
+            result.retrieval_type,
+            "web_search",
+        )
+        self.assertEqual(
+            result.tools_used,
+            ("get_web_search",),
+        )
+        self.assertEqual(
+            result.answer,
+            (
+                "Here is the latest AI information "
+                "from the retrieved source."
+            ),
+        )
+
+        self.assertEqual(len(transport.calls), 3)
+
+        final_messages = transport.calls[2]["messages"]
+
+        self.assertEqual(
+            final_messages[0]["content"],
+            GENERAL_FINAL_SYSTEM_PROMPT,
+        )
+        self.assertIn(
+            "Tavily web search",
+            final_messages[-1]["content"],
+        )
+        self.assertIn(
+            "https://example.com/ai-news",
+            final_messages[-1]["content"],
+        )
+
+    @patch("app.tool_agent.search_web")
+    def test_casual_conversation_does_not_use_web_search(
+        self,
+        mock_search,
+    ):
+        transport = ScriptedTransport([
+            text_response("No tool needed."),
+            text_response(
+                "Pretty good! I've been keeping busy today. 😄"
+            ),
+        ])
+
+        result = ToolAgent(transport=transport).answer(
+            "How are you today?"
+        )
+
+        mock_search.assert_not_called()
+        self.assertEqual(result.tools_used, ())
+        self.assertFalse(result.grounded)
+
+    @patch("app.tool_agent.search_web")
+    def test_hive_protocol_pre_router_wins_over_web_search(
+        self,
+        mock_search,
+    ):
+        result = ToolAgent().answer(
+            "What is Hive Power?"
+        )
+
+        mock_search.assert_not_called()
+        self.assertTrue(result.grounded)
+        self.assertEqual(
+            result.retrieval_type,
+            "protocol_evidence_contract",
+        )
+        self.assertIn(
+            "get_hive_protocol_facts",
+            result.tools_used,
+        )
+
+    @patch("app.tool_agent.search_web")
+    def test_web_search_failure_fails_closed(
+        self,
+        mock_search,
+    ):
+        mock_search.side_effect = WebSearchError(
+            "Tavily web search request failed."
+        )
+
+        transport = ScriptedTransport([
+            tool_response(
+                "get_web_search",
+                {
+                    "query": "latest artificial intelligence news",
+                },
+            ),
+        ])
+
+        with self.assertRaises(WebSearchError):
+            ToolAgent(transport=transport).answer(
+                "What is the latest news in artificial intelligence?"
+            )
+
+        mock_search.assert_called_once_with(
+            "latest artificial intelligence news",
+            max_results=5,
+        )
+
+        self.assertEqual(len(transport.calls), 1)
 
     def test_unknown_tool_fails_closed(self):
         transport = ScriptedTransport([
