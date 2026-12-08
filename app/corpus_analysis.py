@@ -231,6 +231,7 @@ def fetch_account_posts_by_time(
     max_results=500,
     page_size=100,
     cursor_store=None,
+    progress=None,
 ):
     username = _normalize_username(username)
     start_time = _normalize_time_boundary(
@@ -367,6 +368,13 @@ def fetch_account_posts_by_time(
                 cursor_author=next_author,
                 cursor_permlink=next_permlink,
                 cursor_created=next_created,
+            )
+
+        if progress:
+            progress(
+                "retrieving",
+                scanned,
+                max_scan,
             )
 
         if crossed_start:

@@ -211,6 +211,7 @@ class CorpusAnalyzerTests(unittest.TestCase):
             max_scan=5000,
             max_results=500,
             cursor_store=cursor_store,
+            progress=None,
         )
         analyze.assert_called_once_with(
             corpus,

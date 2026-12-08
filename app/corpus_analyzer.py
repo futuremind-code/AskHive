@@ -441,6 +441,7 @@ def analyze_account_timeframe(
         max_scan=max_scan,
         max_results=max_results,
         cursor_store=cursor_store,
+        progress=progress,
     )
 
     if progress:

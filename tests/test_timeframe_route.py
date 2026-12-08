@@ -1,6 +1,7 @@
 import unittest
 
 import app.main as main
+from app.hive import HiveUnavailable
 from datetime import datetime, timezone
 from unittest.mock import patch
 
@@ -123,10 +124,107 @@ class TimeframeRouteTests(unittest.TestCase):
             "futuremind",
             "What did @futuremind post about in January 2025?",
             batch_size=20,
+            progress=None,
             mode="content",
             cursor_store=main._historical_cursor_store,
         )
         account_summary.assert_not_called()
+
+    @patch("app.main.analyze_account_timeframe")
+    def test_timeframe_route_updates_progress_state(
+        self,
+        timeframe_analysis,
+    ):
+        progress_id = "progress_timeframe_0001"
+
+        def run_analysis(
+            username,
+            message,
+            *,
+            batch_size,
+            progress,
+            mode,
+            cursor_store,
+        ):
+            self.assertIsNotNone(progress)
+
+            progress("retrieving", 100, 1000)
+            progress("analyzing", 2, 4)
+
+            state = main.progress(progress_id)
+
+            self.assertEqual(state["status"], "active")
+            self.assertEqual(state["stage"], "analyzing")
+            self.assertEqual(state["current"], 2)
+            self.assertEqual(state["total"], 4)
+            self.assertEqual(state["percent"], 72)
+
+            return {
+                "timeframe_text": "January 2025",
+                "requested_start_time": (
+                    "2025-01-01T00:00:00+00:00"
+                ),
+                "requested_end_time": (
+                    "2025-01-31T23:59:59.999999+00:00"
+                ),
+                "posts_scanned": 100,
+                "retrieved_posts": 4,
+                "coverage_complete": True,
+                "oldest_post_date": "2025-01-01T00:00:00",
+                "newest_post_date": "2025-01-31T00:00:00",
+                "answer": "Historical answer",
+            }
+
+        timeframe_analysis.side_effect = run_analysis
+
+        response = chat(
+            ChatRequest(
+                message=(
+                    "What did @futuremind post about "
+                    "in January 2025?"
+                ),
+                progress_id=progress_id,
+            )
+        )
+
+        self.assertEqual(response["status"], "ok")
+
+        state = main.progress(progress_id)
+
+        self.assertEqual(state["status"], "complete")
+        self.assertEqual(state["stage"], "complete")
+        self.assertEqual(state["percent"], 100)
+
+    @patch("app.main.analyze_account_timeframe")
+    def test_timeframe_route_marks_progress_error(
+        self,
+        timeframe_analysis,
+    ):
+        progress_id = "progress_timeframe_error_0001"
+
+        timeframe_analysis.side_effect = HiveUnavailable(
+            "Hive unavailable."
+        )
+
+        response = chat(
+            ChatRequest(
+                message=(
+                    "What did @futuremind post about "
+                    "in January 2025?"
+                ),
+                progress_id=progress_id,
+            )
+        )
+
+        self.assertEqual(response["status"], "error")
+
+        state = main.progress(progress_id)
+
+        self.assertEqual(state["status"], "error")
+        self.assertEqual(state["stage"], "error")
+        self.assertEqual(state["percent"], 0)
+        self.assertNotIn("message", state)
+        self.assertNotIn("error", state)
 
     def test_chat_keeps_ordinary_account_summary_without_timeframe(self):
         evidence = {
@@ -377,6 +475,7 @@ class TimeframeRouteTests(unittest.TestCase):
             "futuremind",
             question,
             batch_size=20,
+            progress=None,
             mode="content",
             cursor_store=main._historical_cursor_store,
         )

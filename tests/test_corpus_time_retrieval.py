@@ -222,6 +222,59 @@ class CorpusTimeRetrievalTests(unittest.TestCase):
         self.assertEqual(result["retrieved_posts"], 2)
         self.assertTrue(result["coverage_complete"])
 
+    def test_reports_page_level_retrieval_progress(self):
+        pages = [
+            [
+                make_post("p4", "2024-04-01T00:00:00"),
+                make_post("p3", "2024-03-01T00:00:00"),
+            ],
+            [
+                make_post("p3", "2024-03-01T00:00:00"),
+                make_post("p2", "2024-02-01T00:00:00"),
+            ],
+            [
+                make_post("p2", "2024-02-01T00:00:00"),
+                make_post("old", "2023-12-01T00:00:00"),
+            ],
+        ]
+        progress = Mock()
+
+        with patch(
+            "app.corpus_analysis._get_post_page",
+            side_effect=pages,
+        ):
+            result = fetch_account_posts_by_time(
+                "alice",
+                start_time="2024-01-01T00:00:00Z",
+                end_time="2024-12-31T23:59:59Z",
+                max_scan=10,
+                page_size=2,
+                progress=progress,
+            )
+
+        self.assertTrue(result["coverage_complete"])
+
+        progress.assert_any_call(
+            "retrieving",
+            2,
+            10,
+        )
+        progress.assert_any_call(
+            "retrieving",
+            3,
+            10,
+        )
+        progress.assert_any_call(
+            "retrieving",
+            4,
+            10,
+        )
+
+        self.assertGreaterEqual(
+            progress.call_count,
+            3,
+        )
+
     def test_saves_page_cursor_checkpoints(self):
         pages = [
             [

@@ -22,6 +22,7 @@ from app.hive import (
 )
 from app.historical_cursor_cache import HistoricalCursorStore
 from app.llm import LLMError, generate
+from app.progress_state import ProgressStore
 from app.post_search import (
     search_account_posts,
     semantic_search_account_timeframe,
@@ -102,6 +103,10 @@ POST_COUNT_PATTERN = re.compile(
 _sessions = {}
 _sessions_lock = threading.Lock()
 _tool_agent = ToolAgent()
+_progress_store = ProgressStore(
+    ttl_seconds=300,
+    max_entries=1000,
+)
 
 app = FastAPI(
     title="Ask Hive",
@@ -117,6 +122,12 @@ async def abuse_protection_middleware(request, call_next):
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     session_id: str | None = Field(
+        default=None,
+        min_length=16,
+        max_length=128,
+        pattern=r"^[a-zA-Z0-9_-]+$",
+    )
+    progress_id: str | None = Field(
         default=None,
         min_length=16,
         max_length=128,
@@ -413,11 +424,42 @@ def health():
     }
 
 
+@app.get("/api/progress/{progress_id}")
+def progress(progress_id: str):
+    try:
+        state = _progress_store.get(progress_id)
+    except ValueError:
+        return {
+            "status": "not_found",
+        }
+
+    if state is None:
+        return {
+            "status": "not_found",
+        }
+
+    return state
+
+
 @app.post("/api/chat")
 def chat(request: ChatRequest):
     message = request.message.strip()
     session_id = request.session_id
+    progress_id = request.progress_id
     history = get_session_history(session_id)
+
+    progress_callback = None
+
+    if progress_id:
+        _progress_store.create(progress_id)
+
+        def progress_callback(stage, current, total):
+            _progress_store.update(
+                progress_id,
+                stage=stage,
+                current=current,
+                total=total,
+            )
 
     if not message:
         return {
@@ -496,10 +538,14 @@ def chat(request: ChatRequest):
                 username,
                 message,
                 batch_size=20,
+                progress=progress_callback,
                 mode=timeframe_analysis_mode(message),
                 cursor_store=_historical_cursor_store,
             )
         except HiveUnavailable:
+            if progress_id:
+                _progress_store.fail(progress_id)
+
             return {
                 "status": "error",
                 "grounded": False,
@@ -511,6 +557,9 @@ def chat(request: ChatRequest):
                 ),
             }
         except (HiveError, CorpusAnalyzerError, ValueError):
+            if progress_id:
+                _progress_store.fail(progress_id)
+
             return {
                 "status": "error",
                 "grounded": False,
@@ -527,6 +576,9 @@ def chat(request: ChatRequest):
             message,
             result["answer"],
         )
+
+        if progress_id:
+            _progress_store.complete(progress_id)
 
         return {
             "status": "ok",
@@ -556,6 +608,7 @@ def chat(request: ChatRequest):
                 message,
                 limit=limit,
                 batch_size=20,
+                progress=progress_callback,
             )
         except HiveUnavailable:
             return {
