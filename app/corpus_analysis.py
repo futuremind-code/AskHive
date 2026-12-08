@@ -4,7 +4,7 @@ import time
 from app.hive import HiveError, _clean_post, _normalize_username, rpc_call
 
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("uvicorn.error")
 
 
 DEFAULT_POST_LIMIT = 200
