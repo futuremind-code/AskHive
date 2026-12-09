@@ -288,3 +288,378 @@ class ResourceCreditStateHardeningTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+from app.rc_state import calculate_resource_credit_manabar
+
+
+class ResourceCreditManabarCalculationTests(unittest.TestCase):
+    def test_no_elapsed_time_preserves_stored_mana(self):
+        result = calculate_resource_credit_manabar(
+            current_mana=500,
+            max_rc=1000,
+            last_update_time=1000,
+            now=1000,
+        )
+
+        self.assertEqual(
+            result["current_mana"],
+            500,
+        )
+        self.assertEqual(
+            result["max_mana"],
+            1000,
+        )
+        self.assertEqual(
+            result["percentage"],
+            5000,
+        )
+
+    def test_half_regeneration_window_adds_half_max_rc(self):
+        result = calculate_resource_credit_manabar(
+            current_mana=0,
+            max_rc=1000,
+            last_update_time=1000,
+            now=217000,
+        )
+
+        self.assertEqual(
+            result["current_mana"],
+            500,
+        )
+        self.assertEqual(
+            result["percentage"],
+            5000,
+        )
+
+    def test_full_regeneration_window_restores_max_rc(self):
+        result = calculate_resource_credit_manabar(
+            current_mana=0,
+            max_rc=1000,
+            last_update_time=1000,
+            now=433000,
+        )
+
+        self.assertEqual(
+            result["current_mana"],
+            1000,
+        )
+        self.assertEqual(
+            result["percentage"],
+            10000,
+        )
+
+    def test_percentage_caps_at_one_hundred_percent(self):
+        result = calculate_resource_credit_manabar(
+            current_mana=1000,
+            max_rc=1000,
+            last_update_time=1000,
+            now=433000,
+        )
+
+        self.assertEqual(
+            result["percentage"],
+            10000,
+        )
+
+    def test_negative_percentage_clamps_to_zero(self):
+        result = calculate_resource_credit_manabar(
+            current_mana=-2000,
+            max_rc=1000,
+            last_update_time=1000,
+            now=1000,
+        )
+
+        self.assertEqual(
+            result["percentage"],
+            0,
+        )
+
+    def test_percentage_uses_basis_points(self):
+        result = calculate_resource_credit_manabar(
+            current_mana=333,
+            max_rc=1000,
+            last_update_time=1000,
+            now=1000,
+        )
+
+        self.assertEqual(
+            result["percentage"],
+            3330,
+        )
+
+    def test_seconds_until_full_from_half_charge(self):
+        result = calculate_resource_credit_manabar(
+            current_mana=500,
+            max_rc=1000,
+            last_update_time=1000,
+            now=1000,
+        )
+
+        self.assertEqual(
+            result["seconds_until_full"],
+            216000,
+        )
+
+    def test_full_account_has_zero_seconds_until_full(self):
+        result = calculate_resource_credit_manabar(
+            current_mana=1000,
+            max_rc=1000,
+            last_update_time=1000,
+            now=1000,
+        )
+
+        self.assertEqual(
+            result["seconds_until_full"],
+            0,
+        )
+
+    def test_elapsed_regeneration_reduces_time_until_full(self):
+        result = calculate_resource_credit_manabar(
+            current_mana=500,
+            max_rc=1000,
+            last_update_time=1000,
+            now=109000,
+        )
+
+        self.assertEqual(
+            result["current_mana"],
+            750,
+        )
+        self.assertEqual(
+            result["seconds_until_full"],
+            108000,
+        )
+
+    def test_future_last_update_time_does_not_regenerate_backwards(self):
+        result = calculate_resource_credit_manabar(
+            current_mana=500,
+            max_rc=1000,
+            last_update_time=2000,
+            now=1000,
+        )
+
+        self.assertEqual(
+            result["current_mana"],
+            500,
+        )
+
+    def test_zero_max_rc_is_handled_safely(self):
+        result = calculate_resource_credit_manabar(
+            current_mana=0,
+            max_rc=0,
+            last_update_time=1000,
+            now=1000,
+        )
+
+        self.assertEqual(
+            result["percentage"],
+            0,
+        )
+        self.assertEqual(
+            result["seconds_until_full"],
+            0,
+        )
+
+
+from unittest.mock import patch
+
+from app.rc_state import build_current_resource_credit_state
+
+
+class CurrentResourceCreditStateTests(unittest.TestCase):
+    @patch("app.rc_state.time.time")
+    @patch("app.rc_state.get_resource_credit_state")
+    def test_builds_current_state_from_live_rc_state(
+        self,
+        get_state,
+        clock,
+    ):
+        get_state.return_value = {
+            "source": "Hive blockchain RC API",
+            "retrieval_type": "resource_credit_state",
+            "account": "futuremind",
+            "current_mana": 500,
+            "max_rc": 1000,
+            "last_update_time": 1000,
+            "delegated_rc": 0,
+            "received_delegated_rc": 0,
+        }
+        clock.return_value = 109000
+
+        state = build_current_resource_credit_state(
+            "futuremind"
+        )
+
+        self.assertEqual(
+            state["stored_current_mana"],
+            500,
+        )
+        self.assertEqual(
+            state["calculated_mana"],
+            750,
+        )
+        self.assertEqual(
+            state["available_rc"],
+            750,
+        )
+        self.assertEqual(
+            state["max_rc"],
+            1000,
+        )
+        self.assertEqual(
+            state["percentage"],
+            7500,
+        )
+        self.assertEqual(
+            state["seconds_until_full"],
+            108000,
+        )
+
+    @patch("app.rc_state.time.time")
+    @patch("app.rc_state.get_resource_credit_state")
+    def test_available_rc_is_capped_at_maximum(
+        self,
+        get_state,
+        clock,
+    ):
+        get_state.return_value = {
+            "source": "Hive blockchain RC API",
+            "retrieval_type": "resource_credit_state",
+            "account": "futuremind",
+            "current_mana": 1000,
+            "max_rc": 1000,
+            "last_update_time": 1000,
+            "delegated_rc": 0,
+            "received_delegated_rc": 0,
+        }
+        clock.return_value = 433000
+
+        state = build_current_resource_credit_state(
+            "futuremind"
+        )
+
+        self.assertGreater(
+            state["calculated_mana"],
+            state["max_rc"],
+        )
+        self.assertEqual(
+            state["available_rc"],
+            1000,
+        )
+        self.assertEqual(
+            state["percentage"],
+            10000,
+        )
+        self.assertEqual(
+            state["seconds_until_full"],
+            0,
+        )
+
+    @patch("app.rc_state.time.time")
+    @patch("app.rc_state.get_resource_credit_state")
+    def test_available_rc_never_presents_negative_value(
+        self,
+        get_state,
+        clock,
+    ):
+        get_state.return_value = {
+            "source": "Hive blockchain RC API",
+            "retrieval_type": "resource_credit_state",
+            "account": "futuremind",
+            "current_mana": -500,
+            "max_rc": 1000,
+            "last_update_time": 1000,
+            "delegated_rc": 0,
+            "received_delegated_rc": 0,
+        }
+        clock.return_value = 1000
+
+        state = build_current_resource_credit_state(
+            "futuremind"
+        )
+
+        self.assertEqual(
+            state["available_rc"],
+            0,
+        )
+        self.assertEqual(
+            state["percentage"],
+            0,
+        )
+
+    @patch("app.rc_state.time.time")
+    @patch("app.rc_state.get_resource_credit_state")
+    def test_current_state_preserves_provenance(
+        self,
+        get_state,
+        clock,
+    ):
+        get_state.return_value = {
+            "source": "Hive blockchain RC API",
+            "retrieval_type": "resource_credit_state",
+            "account": "futuremind",
+            "current_mana": 500,
+            "max_rc": 1000,
+            "last_update_time": 1000,
+            "delegated_rc": 123,
+            "received_delegated_rc": 456,
+        }
+        clock.return_value = 1000
+
+        state = build_current_resource_credit_state(
+            "@futuremind"
+        )
+
+        self.assertEqual(
+            state["source"],
+            "Hive blockchain RC API",
+        )
+        self.assertEqual(
+            state["retrieval_type"],
+            "resource_credit_state",
+        )
+        self.assertEqual(
+            state["account"],
+            "futuremind",
+        )
+        self.assertEqual(
+            state["delegated_rc"],
+            123,
+        )
+        self.assertEqual(
+            state["received_delegated_rc"],
+            456,
+        )
+        self.assertEqual(
+            state["calculated_at"],
+            1000,
+        )
+
+    @patch("app.rc_state.time.time")
+    @patch("app.rc_state.get_resource_credit_state")
+    def test_full_recharge_timestamp_is_derived(
+        self,
+        get_state,
+        clock,
+    ):
+        get_state.return_value = {
+            "source": "Hive blockchain RC API",
+            "retrieval_type": "resource_credit_state",
+            "account": "futuremind",
+            "current_mana": 500,
+            "max_rc": 1000,
+            "last_update_time": 1000,
+            "delegated_rc": 0,
+            "received_delegated_rc": 0,
+        }
+        clock.return_value = 1000
+
+        state = build_current_resource_credit_state(
+            "futuremind"
+        )
+
+        self.assertEqual(
+            state["full_recharge_at"],
+            217000,
+        )

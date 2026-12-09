@@ -11,7 +11,7 @@ from app.abuse_protection import protect_chat_requests
 from app.agent_graph import Route, route_question
 from app.agent_graph_sync import run_web_graph_sync
 from app.account_resolver import resolve_bare_hive_account
-from app.rc_state import get_resource_credit_state
+from app.rc_state import build_current_resource_credit_state
 from app.askhive_identity import (
     find_update,
     is_programmer_question,
@@ -326,26 +326,66 @@ def append_session_turn(
 
 def present_resource_credit_state(state):
     account = state["account"]
-    current_mana = state["current_mana"]
+    available_rc = state["available_rc"]
     max_rc = state["max_rc"]
-    last_update_time = state["last_update_time"]
+    percentage = state["percentage"] / 100
+    seconds_until_full = state[
+        "seconds_until_full"
+    ]
 
-    return (
-        f"@{account} Resource Credit state from Hive:\n\n"
-        f"- RC manabar value at its last update: "
-        f"{current_mana:,}\n"
-        f"- Maximum RC: {max_rc:,}\n"
-        f"- RC manabar last update time: "
-        f"{last_update_time}\n"
-        f"- Delegated RC: "
-        f"{state['delegated_rc']:,}\n"
-        f"- Received delegated RC: "
-        f"{state['received_delegated_rc']:,}\n\n"
-        "This is live RC account data from Hive. "
-        "Ask Hive has not yet applied regeneration-to-now "
-        "to the stored manabar value."
-    )
+    lines = [
+        f"@{account} Resource Credits",
+        "",
+        f"- Available now: {percentage:.2f}%",
+        f"- Available RC: {available_rc:,.0f}",
+        f"- Maximum RC: {max_rc:,}",
+    ]
 
+    if seconds_until_full == 0:
+        lines.append(
+            "- Fully recharged: Yes"
+        )
+    else:
+        days, remainder = divmod(
+            seconds_until_full,
+            86400,
+        )
+        hours, remainder = divmod(
+            remainder,
+            3600,
+        )
+        minutes, seconds = divmod(
+            remainder,
+            60,
+        )
+
+        parts = []
+
+        if days:
+            parts.append(f"{days}d")
+        if hours:
+            parts.append(f"{hours}h")
+        if minutes:
+            parts.append(f"{minutes}m")
+        if seconds or not parts:
+            parts.append(f"{seconds}s")
+
+        lines.append(
+            "- Time until full: "
+            + " ".join(parts)
+        )
+
+    lines.extend([
+        f"- Delegated RC: {state['delegated_rc']:,}",
+        (
+            "- Received delegated RC: "
+            f"{state['received_delegated_rc']:,}"
+        ),
+        "",
+        "Live data: Hive RC API",
+    ])
+
+    return "\n".join(lines)
 
 def is_account_rc_state_request(message, username):
     """
@@ -681,7 +721,7 @@ def answer_question(
         username,
     ):
         try:
-            rc_state = get_resource_credit_state(
+            rc_state = build_current_resource_credit_state(
                 username
             )
         except HiveAccountNotFound:
