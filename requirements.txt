@@ -34,3 +34,5 @@ propcache==0.5.4
 yarl==1.25.1
 pydantic-ai-slim==2.79.0
 pydantic-graph==2.79.0
+
+pytest==9.2.0
