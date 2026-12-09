@@ -346,3 +346,293 @@ class CandidatePoolTests(unittest.TestCase):
                 "University Research",
             ],
         )
+
+
+class RecencyParsingTests(unittest.TestCase):
+    def test_detects_recency_sensitive_query(self):
+        from app.web_source_quality import (
+            is_recency_sensitive_query,
+        )
+
+        self.assertTrue(
+            is_recency_sensitive_query(
+                "What are the latest developments?"
+            )
+        )
+        self.assertTrue(
+            is_recency_sensitive_query(
+                "Current space exploration programs"
+            )
+        )
+        self.assertFalse(
+            is_recency_sensitive_query(
+                "Explain how space exploration works"
+            )
+        )
+
+    def test_parses_rfc_published_date(self):
+        from datetime import timezone
+        from app.web_source_quality import (
+            parse_published_date,
+        )
+
+        parsed = parse_published_date(
+            "Tue, 08 Dec 2026 19:00:00 GMT"
+        )
+
+        self.assertIsNotNone(parsed)
+        self.assertEqual(
+            parsed.tzinfo,
+            timezone.utc,
+        )
+        self.assertEqual(
+            parsed.year,
+            2026,
+        )
+
+    def test_invalid_date_returns_none(self):
+        from app.web_source_quality import (
+            parse_published_date,
+        )
+
+        self.assertIsNone(
+            parse_published_date("not a date")
+        )
+
+
+class FreshnessBucketTests(unittest.TestCase):
+    def test_assigns_expected_freshness_buckets(self):
+        from datetime import datetime, timezone
+        from app.web_source_quality import (
+            freshness_bucket,
+        )
+
+        now = datetime(
+            2026,
+            12,
+            8,
+            21,
+            0,
+            tzinfo=timezone.utc,
+        )
+
+        self.assertEqual(
+            freshness_bucket(
+                "Tue, 08 Dec 2026 19:00:00 GMT",
+                now=now,
+            ),
+            0,
+        )
+        self.assertEqual(
+            freshness_bucket(
+                "Mon, 22 Jun 2026 16:00:00 GMT",
+                now=now,
+            ),
+            1,
+        )
+        self.assertEqual(
+            freshness_bucket(
+                "Wed, 04 Feb 2026 16:00:00 GMT",
+                now=now,
+            ),
+            2,
+        )
+        self.assertEqual(
+            freshness_bucket(
+                "Mon, 01 Dec 2025 16:00:00 GMT",
+                now=now,
+            ),
+            3,
+        )
+        self.assertEqual(
+            freshness_bucket(
+                "date unavailable",
+                now=now,
+            ),
+            4,
+        )
+
+    def test_future_date_is_not_treated_as_fresh(self):
+        from datetime import datetime, timezone
+        from app.web_source_quality import (
+            freshness_bucket,
+        )
+
+        now = datetime(
+            2026,
+            12,
+            8,
+            21,
+            0,
+            tzinfo=timezone.utc,
+        )
+
+        self.assertEqual(
+            freshness_bucket(
+                "Wed, 09 Dec 2026 21:00:00 GMT",
+                now=now,
+            ),
+            4,
+        )
+
+
+class RecencyRankingTests(unittest.TestCase):
+    def test_latest_query_prefers_fresh_secondary_over_old_official(self):
+        from datetime import datetime, timezone
+
+        now = datetime(
+            2026,
+            12,
+            8,
+            21,
+            0,
+            tzinfo=timezone.utc,
+        )
+
+        results = rank_web_results(
+            [
+                {
+                    "title": "Old NASA retrospective",
+                    "url": "https://nasa.gov/old",
+                    "published_date": (
+                        "Tue, 16 Dec 2025 19:00:00 GMT"
+                    ),
+                    "score": 0.95,
+                },
+                {
+                    "title": "Fresh reporting",
+                    "url": "https://example.com/fresh",
+                    "published_date": (
+                        "Tue, 08 Dec 2026 19:00:00 GMT"
+                    ),
+                    "score": 0.70,
+                },
+            ],
+            query="latest space exploration developments",
+            now=now,
+        )
+
+        self.assertEqual(
+            [item["title"] for item in results],
+            [
+                "Fresh reporting",
+                "Old NASA retrospective",
+            ],
+        )
+
+    def test_latest_query_uses_authority_within_same_freshness_bucket(self):
+        from datetime import datetime, timezone
+
+        now = datetime(
+            2026,
+            12,
+            8,
+            21,
+            0,
+            tzinfo=timezone.utc,
+        )
+
+        results = rank_web_results(
+            [
+                {
+                    "title": "Fresh general source",
+                    "url": "https://example.com/fresh",
+                    "published_date": (
+                        "Tue, 08 Dec 2026 18:00:00 GMT"
+                    ),
+                    "score": 0.95,
+                },
+                {
+                    "title": "Fresh NASA source",
+                    "url": "https://nasa.gov/fresh",
+                    "published_date": (
+                        "Tue, 08 Dec 2026 17:00:00 GMT"
+                    ),
+                    "score": 0.60,
+                },
+            ],
+            query="latest space exploration developments",
+            now=now,
+        )
+
+        self.assertEqual(
+            [item["title"] for item in results],
+            [
+                "Fresh NASA source",
+                "Fresh general source",
+            ],
+        )
+
+    def test_non_current_query_keeps_authority_first_order(self):
+        from datetime import datetime, timezone
+
+        now = datetime(
+            2026,
+            12,
+            8,
+            21,
+            0,
+            tzinfo=timezone.utc,
+        )
+
+        results = rank_web_results(
+            [
+                {
+                    "title": "Old NASA source",
+                    "url": "https://nasa.gov/old",
+                    "published_date": (
+                        "Tue, 16 Dec 2025 19:00:00 GMT"
+                    ),
+                    "score": 0.50,
+                },
+                {
+                    "title": "Fresh general source",
+                    "url": "https://example.com/fresh",
+                    "published_date": (
+                        "Tue, 08 Dec 2026 19:00:00 GMT"
+                    ),
+                    "score": 0.99,
+                },
+            ],
+            query="history of space exploration",
+            now=now,
+        )
+
+        self.assertEqual(
+            [item["title"] for item in results],
+            [
+                "Old NASA source",
+                "Fresh general source",
+            ],
+        )
+
+    def test_policy_records_recency_ranking_metadata(self):
+        from datetime import datetime, timezone
+
+        now = datetime(
+            2026,
+            12,
+            8,
+            21,
+            0,
+            tzinfo=timezone.utc,
+        )
+
+        filtered = apply_web_source_quality(
+            evidence_with(
+                [
+                    {
+                        "title": "Fresh source",
+                        "url": "https://example.com/fresh",
+                        "published_date": (
+                            "Tue, 08 Dec 2026 19:00:00 GMT"
+                        ),
+                    }
+                ]
+            ),
+            now=now,
+        )
+
+        self.assertTrue(
+            filtered["recency_ranking_applied"]
+        )
