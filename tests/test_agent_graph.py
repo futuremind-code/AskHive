@@ -38,6 +38,36 @@ class AgentGraphRoutingTests(unittest.TestCase):
         result = route_question("Tell me a joke.")
         self.assertEqual(result.route, Route.CONVERSATION)
 
+    def test_temporal_casual_conversation_does_not_force_web(self):
+        result = route_question(
+            "How are you doing today?"
+        )
+
+        self.assertEqual(
+            result.route,
+            Route.CONVERSATION,
+        )
+
+    def test_today_news_still_forces_web_search(self):
+        result = route_question(
+            "What happened in AI news today?"
+        )
+
+        self.assertEqual(
+            result.route,
+            Route.WEB_SEARCH,
+        )
+
+    def test_explicit_today_web_search_still_forces_web(self):
+        result = route_question(
+            "Search the web for what happened in technology today."
+        )
+
+        self.assertEqual(
+            result.route,
+            Route.WEB_SEARCH,
+        )
+
     def test_empty_message_is_rejected(self):
         with self.assertRaises(ValueError):
             route_question("   ")

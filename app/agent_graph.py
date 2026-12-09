@@ -29,7 +29,7 @@ HIVE_PATTERNS = (
 
 WEB_PATTERNS = (
     re.compile(
-        r"\b(?:latest|current|recent|today|news|breaking|"
+        r"\b(?:latest|current|recent|news|breaking|"
         r"search the web|search the internet|look up|research)\b",
         re.IGNORECASE,
     ),
