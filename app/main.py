@@ -10,6 +10,8 @@ from pydantic import BaseModel, Field
 from app.abuse_protection import protect_chat_requests
 from app.agent_graph import Route, route_question
 from app.agent_graph_sync import run_web_graph_sync
+from app.account_resolver import resolve_bare_hive_account
+from app.rc_state import get_resource_credit_state
 from app.askhive_identity import (
     find_update,
     is_programmer_question,
@@ -322,6 +324,79 @@ def append_session_turn(
         state["updated_at"] = now
 
 
+def present_resource_credit_state(state):
+    account = state["account"]
+    current_mana = state["current_mana"]
+    max_rc = state["max_rc"]
+    last_update_time = state["last_update_time"]
+
+    return (
+        f"@{account} Resource Credit state from Hive:\n\n"
+        f"- RC manabar value at its last update: "
+        f"{current_mana:,}\n"
+        f"- Maximum RC: {max_rc:,}\n"
+        f"- RC manabar last update time: "
+        f"{last_update_time}\n"
+        f"- Delegated RC: "
+        f"{state['delegated_rc']:,}\n"
+        f"- Received delegated RC: "
+        f"{state['received_delegated_rc']:,}\n\n"
+        "This is live RC account data from Hive. "
+        "Ask Hive has not yet applied regeneration-to-now "
+        "to the stored manabar value."
+    )
+
+
+def is_account_rc_state_request(message, username):
+    """
+    Return True only for account-specific live Resource Credit state.
+
+    General questions about how Resource Credits work remain on the
+    static protocol evidence path.
+    """
+    if not username:
+        return False
+
+    normalized = " ".join(
+        str(message).strip().lower().replace("-", " ").split()
+    )
+
+    if not normalized:
+        return False
+
+    has_rc_term = any(
+        phrase in normalized
+        for phrase in (
+            "resource credit",
+            "resource credits",
+            " rc ",
+            "rc balance",
+            "rc mana",
+            "rc manabar",
+        )
+    )
+
+    if not has_rc_term:
+        return False
+
+    has_state_intent = any(
+        phrase in normalized
+        for phrase in (
+            "how much",
+            "how many",
+            "current",
+            "balance",
+            "available",
+            "recharge",
+            "regenerate",
+            "until full",
+            "fully recharged",
+        )
+    )
+
+    return has_state_intent
+
+
 def is_account_comment_request(message, username):
     if not username:
         return False
@@ -571,10 +646,98 @@ def answer_question(
 
     explicit_username = detect_account_username(message)
     current_account = get_session_account(session_id)
-    username = explicit_username or current_account
 
-    if explicit_username:
-        set_session_account(session_id, explicit_username)
+    bare_username = None
+
+    if explicit_username is None:
+        try:
+            bare_username = resolve_bare_hive_account(
+                message
+            )
+        except HiveUnavailable:
+            return {
+                "status": "error",
+                "grounded": False,
+                "answer": (
+                    "Ask Hive could not reach the Hive blockchain "
+                    "right now. Please try again shortly."
+                ),
+            }
+
+    username = (
+        explicit_username
+        or bare_username
+        or current_account
+    )
+
+    if explicit_username or bare_username:
+        set_session_account(
+            session_id,
+            username,
+        )
+
+    if is_account_rc_state_request(
+        message,
+        username,
+    ):
+        try:
+            rc_state = get_resource_credit_state(
+                username
+            )
+        except HiveAccountNotFound:
+            return {
+                "status": "ok",
+                "grounded": True,
+                "account": username,
+                "retrieval_type": "resource_credit_state",
+                "answer": (
+                    f"I could not find Resource Credit state "
+                    f"for @{username}."
+                ),
+            }
+        except HiveUnavailable:
+            return {
+                "status": "error",
+                "grounded": False,
+                "account": username,
+                "retrieval_type": "resource_credit_state",
+                "answer": (
+                    "Ask Hive could not reach the Hive blockchain "
+                    "right now. Please try again shortly."
+                ),
+            }
+        except (HiveError, ValueError):
+            return {
+                "status": "error",
+                "grounded": False,
+                "account": username,
+                "retrieval_type": "resource_credit_state",
+                "answer": (
+                    "Ask Hive could not retrieve that account's "
+                    "Resource Credit state right now."
+                ),
+            }
+
+        answer = present_resource_credit_state(
+            rc_state
+        )
+
+        append_session_turn(
+            session_id,
+            message,
+            answer,
+        )
+
+        return {
+            "status": "ok",
+            "grounded": True,
+            "account": username,
+            "retrieval_type": "resource_credit_state",
+            "tools_used": [
+                "get_hive_resource_credits",
+            ],
+            "answer": answer,
+        }
 
     # Semantic timeframe requests are more specific than ordinary
     # timeframe summaries and should be resolved first.
