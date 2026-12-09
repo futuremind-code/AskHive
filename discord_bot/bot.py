@@ -1,10 +1,13 @@
 import asyncio
 import os
+import time
 
 import discord
 from discord import app_commands
 
 from app.main import answer_question
+from app.question_activity import record_question_event
+from app.question_gate import question_gate
 
 
 DISCORD_MESSAGE_LIMIT = 1900
@@ -145,6 +148,32 @@ async def ask_command(
 
     await interaction.response.defer()
 
+    requester = f"user:{interaction.user.id}"
+    question_lease = question_gate.acquire()
+
+    if question_lease is None:
+        record_question_event(
+            "discord",
+            "busy",
+            requester=requester,
+            status="server_busy",
+        )
+        await interaction.followup.send(
+            (
+                "Ask Hive is already answering another question. "
+                "Please try again shortly."
+            ),
+            suppress_embeds=True,
+        )
+        return
+
+    started_at = time.monotonic()
+    record_question_event(
+        "discord",
+        "started",
+        requester=requester,
+    )
+
     try:
         result = await asyncio.to_thread(
             answer_discord_question,
@@ -152,6 +181,14 @@ async def ask_command(
             user_id=interaction.user.id,
             channel_id=interaction.channel_id,
             guild_id=interaction.guild_id,
+        )
+
+        record_question_event(
+            "discord",
+            "completed",
+            requester=requester,
+            duration=time.monotonic() - started_at,
+            status=result.get("status", "unknown"),
         )
 
         chunks = split_discord_message(
@@ -165,6 +202,13 @@ async def ask_command(
             )
 
     except Exception:
+        record_question_event(
+            "discord",
+            "error",
+            requester=requester,
+            duration=time.monotonic() - started_at,
+            status="exception",
+        )
         await interaction.followup.send(
             (
                 "Ask Hive encountered an unexpected error "
@@ -172,6 +216,9 @@ async def ask_command(
             ),
             suppress_embeds=True,
         )
+
+    finally:
+        question_gate.release(question_lease)
 
 
 class AskHiveDiscordClient(discord.Client):

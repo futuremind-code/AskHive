@@ -10,6 +10,9 @@ from collections import defaultdict, deque
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from app.question_activity import record_question_event
+from app.question_gate import question_gate
+
 
 LOGGER = logging.getLogger("askhive.abuse")
 
@@ -17,12 +20,10 @@ CHAT_PATH = "/api/chat"
 MAX_REQUEST_BODY_BYTES = 8 * 1024
 RATE_LIMIT_REQUESTS = 8
 RATE_LIMIT_WINDOW_SECONDS = 60
-MAX_GLOBAL_CHAT_REQUESTS = 1
 
 _rate_lock = threading.Lock()
 _rate_history: dict[str, deque[float]] = defaultdict(deque)
 _active_clients: set[str] = set()
-_global_slots = threading.BoundedSemaphore(MAX_GLOBAL_CHAT_REQUESTS)
 
 
 def _client_id(request: Request) -> str:
@@ -157,10 +158,16 @@ async def protect_chat_requests(request: Request, call_next):
     if reservation_error is not None:
         return reservation_error
 
-    acquired_global_slot = _global_slots.acquire(blocking=False)
+    question_lease = question_gate.acquire()
 
-    if not acquired_global_slot:
+    if question_lease is None:
         _release_client(client_id)
+        record_question_event(
+            "web",
+            "busy",
+            requester=client_id,
+            status="server_busy",
+        )
         LOGGER.warning(
             "chat request blocked client=%s reason=server_busy",
             client_id,
@@ -172,8 +179,33 @@ async def protect_chat_requests(request: Request, call_next):
             reason="server_busy",
         )
 
+    started_at = time.monotonic()
+    record_question_event(
+        "web",
+        "started",
+        requester=client_id,
+    )
+
     try:
-        return await call_next(request)
+        response = await call_next(request)
+        event = "completed" if response.status_code < 500 else "error"
+        record_question_event(
+            "web",
+            event,
+            requester=client_id,
+            duration=time.monotonic() - started_at,
+            status=response.status_code,
+        )
+        return response
+    except Exception:
+        record_question_event(
+            "web",
+            "error",
+            requester=client_id,
+            duration=time.monotonic() - started_at,
+            status="exception",
+        )
+        raise
     finally:
-        _global_slots.release()
+        question_gate.release(question_lease)
         _release_client(client_id)

@@ -202,6 +202,84 @@ class DiscordBotAdapterTests(unittest.TestCase):
             suppress_embeds=True,
         )
 
+    @patch("discord_bot.bot.answer_discord_question")
+    @patch("discord_bot.bot.question_gate")
+    def test_busy_gate_rejects_second_discord_question(
+        self,
+        gate,
+        answer,
+    ):
+        gate.acquire.return_value = None
+        interaction = FakeInteraction()
+
+        asyncio.run(
+            ask_command(
+                interaction,
+                "Question that must not reach the engine",
+            )
+        )
+
+        interaction.response.defer.assert_awaited_once()
+        answer.assert_not_called()
+        gate.release.assert_not_called()
+        interaction.followup.send.assert_awaited_once_with(
+            (
+                "Ask Hive is already answering another question. "
+                "Please try again shortly."
+            ),
+            suppress_embeds=True,
+        )
+
+    @patch("discord_bot.bot.answer_discord_question")
+    @patch("discord_bot.bot.question_gate")
+    def test_discord_gate_is_released_after_success(
+        self,
+        gate,
+        answer,
+    ):
+        lease = object()
+        gate.acquire.return_value = lease
+        answer.return_value = {
+            "status": "ok",
+            "grounded": True,
+            "answer": "Protected answer.",
+        }
+
+        interaction = FakeInteraction()
+
+        asyncio.run(
+            ask_command(
+                interaction,
+                "Protected question",
+            )
+        )
+
+        gate.acquire.assert_called_once_with()
+        gate.release.assert_called_once_with(lease)
+        answer.assert_called_once()
+
+    @patch("discord_bot.bot.answer_discord_question")
+    @patch("discord_bot.bot.question_gate")
+    def test_discord_gate_is_released_after_error(
+        self,
+        gate,
+        answer,
+    ):
+        lease = object()
+        gate.acquire.return_value = lease
+        answer.side_effect = RuntimeError("boom")
+
+        interaction = FakeInteraction()
+
+        asyncio.run(
+            ask_command(
+                interaction,
+                "Failing protected question",
+            )
+        )
+
+        gate.release.assert_called_once_with(lease)
+
 
 if __name__ == "__main__":
     unittest.main()

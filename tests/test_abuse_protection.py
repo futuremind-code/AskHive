@@ -103,13 +103,22 @@ class AbuseProtectionTests(unittest.TestCase):
         self.module._release_client(client)
 
     def test_global_slot_is_single_capacity(self):
-        first = self.module._global_slots.acquire(blocking=False)
-        second = self.module._global_slots.acquire(blocking=False)
+        first = self.module.question_gate.acquire()
 
-        self.assertTrue(first)
-        self.assertFalse(second)
+        try:
+            second = self.module.question_gate.acquire()
+            self.assertIsNone(second)
+        finally:
+            self.module.question_gate.release(first)
 
-        self.module._global_slots.release()
+    def test_global_slot_is_reusable_after_release(self):
+        first = self.module.question_gate.acquire()
+        self.module.question_gate.release(first)
+
+        second = self.module.question_gate.acquire()
+
+        self.assertIsNotNone(second)
+        self.module.question_gate.release(second)
 
 
 if __name__ == "__main__":

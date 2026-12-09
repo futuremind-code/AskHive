@@ -5,10 +5,16 @@ import json
 import os
 import time
 from datetime import datetime
+from pathlib import Path
+
+
+BASE_DIR = Path(__file__).resolve().parent.parent
 
 DEFAULT_LOG = "/var/log/caddy/askhive-access.log"
+DEFAULT_ACTIVITY_LOG = str(
+    BASE_DIR / "runtime" / "question_activity.jsonl"
+)
 
-# Treat these as your own/local traffic.
 LOCAL_IPS = {
     "127.0.0.1",
     "::1",
@@ -38,6 +44,17 @@ SUSPICIOUS_PARTS = (
 )
 
 
+def create_state():
+    return {
+        "visitors": {},
+        "web_questions": 0,
+        "discord_questions": 0,
+        "completed": 0,
+        "busy": 0,
+        "errors": 0,
+    }
+
+
 def first_header(headers, name, default=""):
     values = headers.get(name, [])
     if not values:
@@ -54,12 +71,16 @@ def browser_from_ua(ua):
         return "Opera"
     if "firefox/" in ua_lower:
         return "Firefox"
-    if "chrome/" in ua_lower or "chromium/" in ua_lower:
+    if "chrome/" in ua_lower or "chromium" in ua_lower:
         return "Chrome"
     if "safari/" in ua_lower:
         return "Safari"
 
-    if "bot" in ua_lower or "crawler" in ua_lower or "spider" in ua_lower:
+    if (
+        "bot" in ua_lower
+        or "crawler" in ua_lower
+        or "spider" in ua_lower
+    ):
         return "Bot/Scanner"
 
     return "Unknown"
@@ -68,7 +89,11 @@ def browser_from_ua(ua):
 def device_from_ua(ua):
     ua_lower = ua.lower()
 
-    if "android" in ua_lower or "iphone" in ua_lower or "mobile" in ua_lower:
+    if (
+        "android" in ua_lower
+        or "iphone" in ua_lower
+        or "mobile" in ua_lower
+    ):
         return "Mobile"
     if "windows" in ua_lower:
         return "Windows"
@@ -89,20 +114,98 @@ def timestamp(entry):
     raw = entry.get("ts")
 
     try:
-        return datetime.fromtimestamp(float(raw)).strftime("%H:%M:%S")
+        return datetime.fromtimestamp(
+            float(raw)
+        ).strftime("%H:%M:%S")
     except (TypeError, ValueError, OSError):
         return time.strftime("%H:%M:%S")
 
 
-def print_event(label, ip, details="", when=None):
+def print_event(label, requester, details="", when=None):
     when = when or time.strftime("%H:%M:%S")
     suffix = f" | {details}" if details else ""
-    print(f"{when} {label:<14} {ip}{suffix}", flush=True)
+
+    print(
+        f"{when} {label:<20} {requester}{suffix}",
+        flush=True,
+    )
+
+
+def process_activity_entry(entry, state):
+    """
+    Display a privacy-safe question activity event.
+
+    Only explicitly approved fields are displayed. Any question or answer
+    fields in an entry are ignored.
+    """
+
+    source = str(entry.get("source") or "").lower()
+    event = str(entry.get("event") or "").lower()
+
+    if source not in {"web", "discord"}:
+        return
+
+    if event not in {"started", "completed", "busy", "error"}:
+        return
+
+    requester = str(entry.get("requester") or "unknown")
+    when = timestamp(entry)
+    source_label = source.upper()
+
+    if event == "started":
+        label = f"[{source_label} QUESTION]"
+
+        if source == "web":
+            state["web_questions"] += 1
+        else:
+            state["discord_questions"] += 1
+
+        print_event(
+            label,
+            requester,
+            "processing",
+            when,
+        )
+        return
+
+    if event == "busy":
+        state["busy"] += 1
+        print_event(
+            f"[{source_label} BUSY]",
+            requester,
+            "Ask Hive already processing a question",
+            when,
+        )
+        return
+
+    duration = entry.get("duration")
+
+    try:
+        duration_text = f"{float(duration):.2f}s"
+    except (TypeError, ValueError):
+        duration_text = "unknown duration"
+
+    status = str(entry.get("status") or "unknown")
+
+    if event == "completed":
+        state["completed"] += 1
+        label = f"[{source_label} DONE]"
+    else:
+        state["errors"] += 1
+        label = f"[{source_label} ERROR]"
+
+    print_event(
+        label,
+        requester,
+        f"{duration_text} | status={status}",
+        when,
+    )
 
 
 def process_entry(entry, state):
+    """Process one Caddy access-log entry."""
+
     request = entry.get("request") or {}
-    response_headers = entry.get("resp_headers") or {}
 
     ip = str(request.get("remote_ip") or "unknown")
     method = str(request.get("method") or "?")
@@ -111,13 +214,10 @@ def process_entry(entry, state):
     headers = request.get("headers") or {}
 
     status = entry.get("status")
-    duration = entry.get("duration")
-    size = entry.get("size")
 
     ua = first_header(headers, "User-Agent")
     browser = browser_from_ua(ua)
     device = device_from_ua(ua)
-
     when = timestamp(entry)
 
     visitor = state["visitors"].get(ip)
@@ -126,7 +226,6 @@ def process_entry(entry, state):
         visitor = {
             "requests": 0,
             "page_views": 0,
-            "chat_requests": 0,
             "first_seen": when,
             "browser": browser,
             "device": device,
@@ -140,8 +239,12 @@ def process_entry(entry, state):
         else:
             label = "[NEW VISITOR]"
 
-        details = f"{browser} | {device} | {proto}"
-        print_event(label, ip, details, when)
+        print_event(
+            label,
+            ip,
+            f"{browser} | {device} | {proto}",
+            when,
+        )
 
     visitor["requests"] += 1
 
@@ -164,28 +267,9 @@ def process_entry(entry, state):
         )
         return
 
+    # Question lifecycle is displayed from the shared activity log.
+    # This avoids counting website submissions twice.
     if path == "/api/chat" and method == "POST":
-        visitor["chat_requests"] += 1
-
-        try:
-            seconds = float(duration)
-            duration_text = f"{seconds:.2f}s"
-        except (TypeError, ValueError):
-            duration_text = "unknown duration"
-
-        if status == 429:
-            label = "[RATE LIMITED]"
-        elif status == 200:
-            label = "[QUESTION]"
-        else:
-            label = "[CHAT ERROR]"
-
-        print_event(
-            label,
-            ip,
-            f"status={status} | {duration_text} | response={size}B",
-            when,
-        )
         return
 
     if path == "/health":
@@ -197,9 +281,12 @@ def process_entry(entry, state):
         )
         return
 
-    # Keep routine browser asset noise quiet. Show unusual errors.
     if isinstance(status, int) and status >= 400:
-        if path not in ("/favicon.ico", "/manifest.json", "/robots.txt"):
+        if path not in (
+            "/favicon.ico",
+            "/manifest.json",
+            "/robots.txt",
+        ):
             print_event(
                 "[HTTP ERROR]",
                 ip,
@@ -217,69 +304,140 @@ def summary(state):
         if ip not in LOCAL_IPS
     ]
 
-    chats = sum(data["chat_requests"] for data in visitors.values())
-
     print()
-    print("=" * 64)
-    print("ASK HIVE LIVE MONITOR SUMMARY")
-    print("=" * 64)
-    print(f"Unique addresses this session : {len(visitors)}")
-    print(f"External addresses            : {len(external)}")
-    print(f"Chat submissions observed     : {chats}")
+    print("=" * 72)
+    print("ASK HIVE UNIFIED LIVE MONITOR SUMMARY")
+    print("=" * 72)
+    print(f"Unique web addresses this session : {len(visitors)}")
+    print(f"External web addresses            : {len(external)}")
+    print(f"Website questions                 : {state['web_questions']}")
+    print(f"Discord questions                 : {state['discord_questions']}")
+    print(f"Completed questions               : {state['completed']}")
+    print(f"Busy rejections                   : {state['busy']}")
+    print(f"Question errors                   : {state['errors']}")
     print()
 
     if external:
-        print("External addresses:")
+        print("External web addresses:")
+
         for ip, data in external:
             print(
                 f"  {ip:<39} "
                 f"requests={data['requests']:<4} "
                 f"pages={data['page_views']:<3} "
-                f"chats={data['chat_requests']:<3} "
                 f"{data['browser']}/{data['device']}"
             )
 
-    print("=" * 64)
+    print("=" * 72)
 
 
-def follow(path, include_existing=False):
-    state = {"visitors": {}}
+def open_follow_handle(path, include_existing=False):
+    path = Path(path)
 
-    print("=" * 64)
-    print("ASK HIVE LIVE CONNECTION MONITOR")
-    print("=" * 64)
-    print(f"Log: {path}")
-    print("Question bodies are NOT recorded or displayed.")
+    if not path.exists():
+        return None
+
+    handle = path.open(
+        "r",
+        encoding="utf-8",
+        errors="replace",
+    )
+
+    if not include_existing:
+        handle.seek(0, os.SEEK_END)
+
+    return handle
+
+
+def read_available(handle, processor, state):
+    if handle is None:
+        return
+
+    while True:
+        line = handle.readline()
+
+        if not line:
+            return
+
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+
+        processor(entry, state)
+
+
+def follow(
+    access_log,
+    activity_log,
+    include_existing=False,
+):
+    state = create_state()
+
+    print("=" * 72)
+    print("ASK HIVE UNIFIED LIVE CONNECTION MONITOR")
+    print("=" * 72)
+    print(f"Web access log : {access_log}")
+    print(f"Question log   : {activity_log}")
+    print("Website and Discord question traffic appear in this monitor.")
+    print("Question and answer bodies are NOT recorded or displayed.")
     print("Press Ctrl+C for session summary.")
-    print("=" * 64)
+    print("=" * 72)
     print()
 
+    access_handle = open_follow_handle(
+        access_log,
+        include_existing=include_existing,
+    )
+
+    activity_handle = open_follow_handle(
+        activity_log,
+        include_existing=include_existing,
+    )
+
     try:
-        with open(path, "r", encoding="utf-8", errors="replace") as handle:
-            if not include_existing:
-                handle.seek(0, os.SEEK_END)
+        while True:
+            if access_handle is None:
+                access_handle = open_follow_handle(
+                    access_log,
+                    include_existing=False,
+                )
 
-            while True:
-                line = handle.readline()
+            if activity_handle is None:
+                activity_handle = open_follow_handle(
+                    activity_log,
+                    include_existing=False,
+                )
 
-                if not line:
-                    time.sleep(0.2)
-                    continue
+            read_available(
+                access_handle,
+                process_entry,
+                state,
+            )
+            read_available(
+                activity_handle,
+                process_activity_entry,
+                state,
+            )
 
-                try:
-                    entry = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-
-                process_entry(entry, state)
+            time.sleep(0.2)
 
     except KeyboardInterrupt:
         summary(state)
 
+    finally:
+        if access_handle is not None:
+            access_handle.close()
+
+        if activity_handle is not None:
+            activity_handle.close()
+
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Read-only Ask Hive Caddy access-log monitor."
+        description=(
+            "Read-only unified Ask Hive web and Discord monitor."
+        )
     )
     parser.add_argument(
         "--log",
@@ -287,13 +445,26 @@ def main():
         help=f"Caddy JSON access log (default: {DEFAULT_LOG})",
     )
     parser.add_argument(
+        "--activity-log",
+        default=DEFAULT_ACTIVITY_LOG,
+        help=(
+            "Shared question activity log "
+            f"(default: {DEFAULT_ACTIVITY_LOG})"
+        ),
+    )
+    parser.add_argument(
         "--existing",
         action="store_true",
-        help="Process existing log entries before following new ones.",
+        help="Process existing entries before following new ones.",
     )
 
     args = parser.parse_args()
-    follow(args.log, include_existing=args.existing)
+
+    follow(
+        args.log,
+        args.activity_log,
+        include_existing=args.existing,
+    )
 
 
 if __name__ == "__main__":
