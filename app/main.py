@@ -10,6 +10,15 @@ from pydantic import BaseModel, Field
 from app.abuse_protection import protect_chat_requests
 from app.agent_graph import Route, route_question
 from app.agent_graph_sync import run_web_graph_sync
+from app.askhive_identity import (
+    find_update,
+    is_programmer_question,
+    is_updates_question,
+    programmer_answer,
+    render_recent_updates,
+    render_update_details,
+    wants_update_details,
+)
 from app.comment_search import fetch_account_comments
 from app.comment_presenter import present_recent_comments
 from app.corpus_analyzer import (
@@ -506,6 +515,58 @@ def answer_question(
         return {
             "status": "error",
             "answer": "Please enter a question.",
+        }
+
+    # Ask Hive's own identity and product history are canonical,
+    # deterministic knowledge. Resolve them before Hive/web routing.
+    if is_programmer_question(message):
+        answer = programmer_answer()
+
+        append_session_turn(
+            session_id,
+            message,
+            answer,
+        )
+
+        return {
+            "status": "ok",
+            "grounded": False,
+            "retrieval_type": "askhive_identity",
+            "answer": answer,
+        }
+
+    update = find_update(message)
+
+    if update is not None and wants_update_details(message):
+        answer = render_update_details(update)
+
+        append_session_turn(
+            session_id,
+            message,
+            answer,
+        )
+
+        return {
+            "status": "ok",
+            "grounded": False,
+            "retrieval_type": "askhive_update_details",
+            "answer": answer,
+        }
+
+    if is_updates_question(message):
+        answer = render_recent_updates()
+
+        append_session_turn(
+            session_id,
+            message,
+            answer,
+        )
+
+        return {
+            "status": "ok",
+            "grounded": False,
+            "retrieval_type": "askhive_updates",
+            "answer": answer,
         }
 
     explicit_username = detect_account_username(message)
