@@ -113,11 +113,13 @@ class ToolAgentRouteTests(unittest.TestCase):
         )
 
     @patch("app.main._tool_agent")
+    @patch("app.main.run_web_graph_sync")
     def test_web_search_failure_returns_controlled_error(
         self,
+        web_graph,
         mock_agent,
     ):
-        mock_agent.answer.side_effect = WebSearchError(
+        web_graph.side_effect = WebSearchError(
             "Tavily web search request failed."
         )
 
@@ -129,6 +131,11 @@ class ToolAgentRouteTests(unittest.TestCase):
                 )
             )
         )
+
+        web_graph.assert_called_once_with(
+            "What is the latest news in artificial intelligence?"
+        )
+        mock_agent.answer.assert_not_called()
 
         self.assertEqual(response["status"], "error")
         self.assertFalse(response["grounded"])

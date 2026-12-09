@@ -174,3 +174,111 @@ class SourceRenderingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PerLineCitationCoverageTests(unittest.TestCase):
+    def test_every_factual_line_with_citation_passes(self):
+        answer = (
+            "Latest developments:\n"
+            "- Project Alpha launched a program [1].\n"
+            "- Project Beta announced an instrument [2].\n"
+            "Together, these represent two developments [1][2]."
+        )
+
+        self.assertEqual(
+            validate_web_citations(
+                answer,
+                web_evidence(),
+            ),
+            answer,
+        )
+
+    def test_uncited_factual_bullet_is_rejected(self):
+        answer = (
+            "Latest developments:\n"
+            "- Project Alpha launched a program [1].\n"
+            "- Project Beta announced an instrument."
+        )
+
+        with self.assertRaisesRegex(
+            EvidenceFidelityError,
+            "uncited factual lines: 3",
+        ):
+            validate_web_citations(
+                answer,
+                web_evidence(),
+            )
+
+    def test_uncited_conclusion_is_rejected(self):
+        answer = (
+            "Latest developments:\n"
+            "- Project Alpha launched a program [1].\n"
+            "- Project Beta announced an instrument [2].\n"
+            "These developments show rapid progress."
+        )
+
+        with self.assertRaisesRegex(
+            EvidenceFidelityError,
+            "uncited factual lines: 4",
+        ):
+            validate_web_citations(
+                answer,
+                web_evidence(),
+            )
+
+    def test_markdown_heading_is_exempt(self):
+        answer = (
+            "### Latest developments\n"
+            "- Project Alpha launched a program [1]."
+        )
+
+        self.assertEqual(
+            validate_web_citations(
+                answer,
+                web_evidence(),
+            ),
+            answer,
+        )
+
+    def test_short_lead_in_ending_with_colon_is_exempt(self):
+        answer = (
+            "The supported developments are:\n"
+            "- Project Alpha launched a program [1]."
+        )
+
+        self.assertEqual(
+            validate_web_citations(
+                answer,
+                web_evidence(),
+            ),
+            answer,
+        )
+
+    def test_horizontal_rule_is_exempt(self):
+        answer = (
+            "### Latest developments\n"
+            "---\n"
+            "- Project Alpha launched a program [1]."
+        )
+
+        self.assertEqual(
+            validate_web_citations(
+                answer,
+                web_evidence(),
+            ),
+            answer,
+        )
+
+    def test_bold_section_heading_is_exempt(self):
+        answer = (
+            "**Lunar exploration**\n"
+            "- Project Alpha launched a program [1]."
+        )
+
+        self.assertEqual(
+            validate_web_citations(
+                answer,
+                web_evidence(),
+            ),
+            answer,
+        )

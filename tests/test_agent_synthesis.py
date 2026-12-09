@@ -398,7 +398,8 @@ class AgentSynthesisEvidenceFidelityTests(
             agent.prompts[1],
         )
         self.assertIn(
-            "cite factual claims inline",
+            "every factual bullet, numbered item, paragraph, "
+            "and conclusion line must include",
             agent.prompts[1],
         )
 
@@ -501,3 +502,79 @@ class AgentSynthesisEvidenceFidelityTests(
             "[1] Evidence One",
             answer,
         )
+
+
+class AgentSynthesisPerLineCoverageTests(
+    unittest.IsolatedAsyncioTestCase
+):
+    async def test_uncited_line_triggers_single_correction(self):
+        agent = FakeAgent(
+            outputs=[
+                (
+                    "Developments:\n"
+                    "- Alpha launched a program [1].\n"
+                    "- Beta announced an instrument."
+                ),
+                (
+                    "Developments:\n"
+                    "- Alpha launched a program [1].\n"
+                    "- Beta announced an instrument [2]."
+                ),
+            ]
+        )
+
+        answer = await synthesize_answer(
+            "What are the developments?",
+            web_evidence(),
+            agent=agent,
+        )
+
+        self.assertEqual(len(agent.prompts), 2)
+        self.assertIn(
+            "CORRECTION REQUIRED:",
+            agent.prompts[1],
+        )
+        self.assertIn(
+            "- Alpha launched a program [1].",
+            answer,
+        )
+        self.assertIn(
+            "- Beta announced an instrument [2].",
+            answer,
+        )
+        self.assertEqual(
+            answer.count("Sources:"),
+            1,
+        )
+
+    async def test_uncited_line_twice_fails_closed(self):
+        from app.agent_output_validator import (
+            AgentOutputValidationError,
+        )
+
+        agent = FakeAgent(
+            outputs=[
+                (
+                    "Developments:\n"
+                    "- Alpha launched a program [1].\n"
+                    "- Beta announced an instrument."
+                ),
+                (
+                    "Developments:\n"
+                    "- Alpha launched a program [1].\n"
+                    "- Beta still has no citation."
+                ),
+            ]
+        )
+
+        with self.assertRaisesRegex(
+            AgentOutputValidationError,
+            "after one correction attempt",
+        ):
+            await synthesize_answer(
+                "What are the developments?",
+                web_evidence(),
+                agent=agent,
+            )
+
+        self.assertEqual(len(agent.prompts), 2)

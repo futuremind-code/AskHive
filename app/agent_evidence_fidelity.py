@@ -16,6 +16,18 @@ MODEL_SOURCES_HEADING_PATTERN = re.compile(
     r"(?im)^\s*(?:#{1,6}\s*)?sources\s*:\s*$"
 )
 
+MARKDOWN_HEADING_PATTERN = re.compile(
+    r"^#{1,6}\s+\S"
+)
+
+MARKDOWN_HORIZONTAL_RULE_PATTERN = re.compile(
+    r"^(?:-{3,}|\*{3,}|_{3,})$"
+)
+
+MARKDOWN_BOLD_HEADING_PATTERN = re.compile(
+    r"^\*\*[^*]+\*\*:?$"
+)
+
 
 def get_web_results(
     evidence: dict[str, Any],
@@ -93,6 +105,51 @@ def extract_inline_citations(
     )
 
 
+def find_uncited_factual_lines(
+    answer: str,
+) -> tuple[tuple[int, str], ...]:
+    if not isinstance(answer, str):
+        raise TypeError("Answer must be a string.")
+
+    uncited = []
+
+    for line_number, raw_line in enumerate(
+        answer.splitlines(),
+        start=1,
+    ):
+        line = raw_line.strip()
+
+        if not line:
+            continue
+
+        if MARKDOWN_HEADING_PATTERN.match(line):
+            continue
+
+        if MARKDOWN_HORIZONTAL_RULE_PATTERN.match(line):
+            continue
+
+        if MARKDOWN_BOLD_HEADING_PATTERN.match(line):
+            continue
+
+        # Permit short structural lead-ins such as:
+        # "The latest developments include:"
+        # Factual content beneath them must still be cited.
+        if line.endswith(":"):
+            continue
+
+        if INLINE_CITATION_PATTERN.search(line):
+            continue
+
+        uncited.append(
+            (
+                line_number,
+                line,
+            )
+        )
+
+    return tuple(uncited)
+
+
 def validate_web_citations(
     answer: str,
     evidence: dict[str, Any],
@@ -143,6 +200,20 @@ def validate_web_citations(
         raise EvidenceFidelityError(
             "Web-grounded output referenced invalid "
             f"source indexes: {invalid_text}."
+        )
+
+    uncited_lines = find_uncited_factual_lines(
+        normalized
+    )
+
+    if uncited_lines:
+        line_numbers = ", ".join(
+            str(line_number)
+            for line_number, _ in uncited_lines
+        )
+        raise EvidenceFidelityError(
+            "Web-grounded output contains uncited "
+            f"factual lines: {line_numbers}."
         )
 
     return normalized

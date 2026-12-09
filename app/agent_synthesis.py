@@ -47,6 +47,9 @@ Rules:
 - For web-search evidence, cite factual claims inline using the numbered
   markers exactly as [1], [2], and so on.
 - Use only source numbers that appear in the supplied evidence.
+- Every factual bullet, numbered item, paragraph, and concluding
+  statement must contain at least one supporting [N] citation.
+- Do not leave factual summary or conclusion lines uncited.
 - Do not create a Sources section yourself. The system adds it
   deterministically after validation.
 """.strip()
@@ -155,8 +158,10 @@ async def synthesize_answer(
             "Do not claim that web or internet access is unavailable. "
             "Answer the user's requested deliverable directly using "
             "only the supplied evidence. "
-            "For web evidence, cite factual claims inline using only "
-            "the supplied numbered markers such as [1] or [2]. "
+            "For web evidence, every factual bullet, numbered item, "
+            "paragraph, and conclusion line must include at least one "
+            "supplied citation marker such as [1] or [2]. "
+            "Use only supplied source numbers. "
             "Do not create a Sources section."
         )
 
