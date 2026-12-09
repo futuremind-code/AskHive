@@ -22,6 +22,36 @@ class AgentGraphRoutingTests(unittest.TestCase):
         )
         self.assertEqual(result.route, Route.WEB_SEARCH)
 
+    def test_current_hive_block_producer_routes_to_hive(self):
+        result = route_question(
+            "Who is producing the current Hive block?"
+        )
+
+        self.assertEqual(
+            result.route,
+            Route.HIVE,
+        )
+
+    def test_hive_block_producer_routes_to_hive(self):
+        result = route_question(
+            "Who produces a Hive block?"
+        )
+
+        self.assertEqual(
+            result.route,
+            Route.HIVE,
+        )
+
+    def test_unrelated_current_block_question_still_routes_web(self):
+        result = route_question(
+            "What is the current Bitcoin block?"
+        )
+
+        self.assertEqual(
+            result.route,
+            Route.WEB_SEARCH,
+        )
+
     def test_hive_account_request_routes_to_hive(self):
         result = route_question(
             "What comments has @futuremind made recently?"
