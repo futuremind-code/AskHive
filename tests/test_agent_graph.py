@@ -1,0 +1,230 @@
+import unittest
+
+from app.agent_graph import Route, route_question
+
+
+class AgentGraphRoutingTests(unittest.TestCase):
+    def test_latest_ai_news_forces_web_search(self):
+        result = route_question(
+            "What's the latest news about artificial intelligence?"
+        )
+        self.assertEqual(result.route, Route.WEB_SEARCH)
+
+    def test_airy_cultivar_list_forces_web_search(self):
+        result = route_question(
+            "Give me a list of cannabis cultivars known for airy buds."
+        )
+        self.assertEqual(result.route, Route.WEB_SEARCH)
+
+    def test_explicit_web_search_forces_web(self):
+        result = route_question(
+            "Search the internet for Ollama VRAM requirements."
+        )
+        self.assertEqual(result.route, Route.WEB_SEARCH)
+
+    def test_hive_account_request_routes_to_hive(self):
+        result = route_question(
+            "What comments has @futuremind made recently?"
+        )
+        self.assertEqual(result.route, Route.HIVE)
+
+    def test_hive_post_request_routes_to_hive(self):
+        result = route_question(
+            "Tell me about recent Hive posts."
+        )
+        self.assertEqual(result.route, Route.HIVE)
+
+    def test_normal_conversation_does_not_force_retrieval(self):
+        result = route_question("Tell me a joke.")
+        self.assertEqual(result.route, Route.CONVERSATION)
+
+    def test_empty_message_is_rejected(self):
+        with self.assertRaises(ValueError):
+            route_question("   ")
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class AgentGraphTraversalTests(unittest.IsolatedAsyncioTestCase):
+    async def _run(self, message):
+        from app.agent_graph import GraphState, build_routing_graph
+
+        def fake_web_search(query, *, max_results=5):
+            return {
+                "source": "Tavily web search",
+                "retrieval_type": "web_search",
+                "query": query,
+                "results": [
+                    {
+                        "title": "Test evidence",
+                        "url": "https://example.com/test",
+                        "content": "Offline test evidence.",
+                    }
+                ],
+            }
+
+        graph = build_routing_graph(
+            web_search=fake_web_search,
+        )
+        state = GraphState()
+
+        result = await graph.run(
+            inputs=message,
+            state=state,
+        )
+
+        return state, result
+
+    async def test_current_information_must_traverse_web_retrieval(self):
+        state, _ = await self._run(
+            "What's the latest news about artificial intelligence?"
+        )
+
+        self.assertEqual(state.route, Route.WEB_SEARCH)
+        self.assertEqual(
+            state.path,
+            ["classify", "web_retrieval", "evidence_gate", "synthesis_ready"],
+        )
+        self.assertTrue(state.evidence_ready)
+        self.assertNotIn("conversation", state.path)
+
+    async def test_hive_request_must_traverse_hive_retrieval(self):
+        state, _ = await self._run(
+            "What comments has @futuremind made recently?"
+        )
+
+        self.assertEqual(state.route, Route.HIVE)
+        self.assertEqual(
+            state.path,
+            ["classify", "hive_retrieval"],
+        )
+        self.assertTrue(state.evidence_ready)
+        self.assertNotIn("web_retrieval", state.path)
+
+    async def test_conversation_does_not_fake_evidence(self):
+        state, _ = await self._run(
+            "Tell me a joke."
+        )
+
+        self.assertEqual(state.route, Route.CONVERSATION)
+        self.assertEqual(
+            state.path,
+            ["classify", "conversation"],
+        )
+        self.assertFalse(state.evidence_ready)
+        self.assertNotIn("web_retrieval", state.path)
+        self.assertNotIn("hive_retrieval", state.path)
+
+
+class AgentGraphWebRetrievalTests(unittest.IsolatedAsyncioTestCase):
+    async def test_airy_cultivar_request_must_retrieve_web_evidence(self):
+        from app.agent_graph import GraphState, build_routing_graph
+
+        calls = []
+
+        def fake_web_search(query, *, max_results=5):
+            calls.append(
+                {
+                    "query": query,
+                    "max_results": max_results,
+                }
+            )
+            return {
+                "source": "Tavily web search",
+                "retrieval_type": "web_search",
+                "query": query,
+                "results": [
+                    {
+                        "title": "Cultivar evidence",
+                        "url": "https://example.com/cultivars",
+                        "content": (
+                            "Example evidence about naturally "
+                            "airy flower structure."
+                        ),
+                    }
+                ],
+            }
+
+        graph = build_routing_graph(
+            web_search=fake_web_search,
+        )
+        state = GraphState()
+
+        await graph.run(
+            inputs=(
+                "Give me a list of cannabis cultivars "
+                "known for airy buds."
+            ),
+            state=state,
+        )
+
+        self.assertEqual(state.route, Route.WEB_SEARCH)
+        self.assertEqual(
+            state.path,
+            ["classify", "web_retrieval", "evidence_gate", "synthesis_ready"],
+        )
+
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(
+            calls[0]["query"],
+            (
+                "Give me a list of cannabis cultivars "
+                "known for airy buds."
+            ),
+        )
+        self.assertEqual(calls[0]["max_results"], 5)
+
+        self.assertTrue(state.evidence_ready)
+        self.assertIsNotNone(state.evidence)
+        self.assertEqual(
+            state.evidence["retrieval_type"],
+            "web_search",
+        )
+        self.assertEqual(
+            len(state.evidence["results"]),
+            1,
+        )
+
+
+class AgentGraphEvidenceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_empty_web_results_are_not_marked_as_ready(self):
+        from app.agent_graph import GraphState, build_routing_graph
+
+        def empty_web_search(query, *, max_results=5):
+            return {
+                "source": "Tavily web search",
+                "retrieval_type": "web_search",
+                "query": query,
+                "results": [],
+            }
+
+        graph = build_routing_graph(
+            web_search=empty_web_search,
+        )
+        state = GraphState()
+
+        await graph.run(
+            inputs="What's the latest news about artificial intelligence?",
+            state=state,
+        )
+
+        self.assertEqual(state.route, Route.WEB_SEARCH)
+        self.assertEqual(
+            state.path,
+            [
+                "classify",
+                "web_retrieval",
+                "evidence_gate",
+                "no_evidence",
+            ],
+        )
+        self.assertIsNotNone(state.evidence)
+        self.assertEqual(state.evidence["results"], [])
+        self.assertFalse(state.evidence_ready)
+        self.assertNotIn("synthesis_ready", state.path)
+
+
+if __name__ == "__main__":
+    unittest.main()
