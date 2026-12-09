@@ -399,7 +399,7 @@ class AgentSynthesisEvidenceFidelityTests(
         )
         self.assertIn(
             "every factual bullet, numbered item, paragraph, "
-            "and conclusion line must include",
+            "summary, and conclusion line must include",
             agent.prompts[1],
         )
 
@@ -547,11 +547,7 @@ class AgentSynthesisPerLineCoverageTests(
             1,
         )
 
-    async def test_uncited_line_twice_fails_closed(self):
-        from app.agent_output_validator import (
-            AgentOutputValidationError,
-        )
-
+    async def test_uncited_line_twice_is_repaired_deterministically(self):
         agent = FakeAgent(
             outputs=[
                 (
@@ -567,6 +563,134 @@ class AgentSynthesisPerLineCoverageTests(
             ]
         )
 
+        answer = await synthesize_answer(
+            "What are the developments?",
+            web_evidence(),
+            agent=agent,
+        )
+
+        self.assertEqual(len(agent.prompts), 2)
+
+        self.assertIn(
+            "- Alpha launched a program [1].",
+            answer,
+        )
+        self.assertNotIn(
+            "- Beta still has no citation.",
+            answer,
+        )
+
+        self.assertEqual(
+            answer.count("Sources:"),
+            1,
+        )
+
+
+class AgentSynthesisConclusionCoverageTests(
+    unittest.IsolatedAsyncioTestCase
+):
+    async def test_uncited_conclusion_is_removed_on_correction(self):
+        agent = FakeAgent(
+            outputs=[
+                (
+                    "Developments:\n"
+                    "1. Alpha launched a program [1].\n"
+                    "2. Beta announced an instrument [2].\n"
+                    "These developments show rapid progress."
+                ),
+                (
+                    "Developments:\n"
+                    "1. Alpha launched a program [1].\n"
+                    "2. Beta announced an instrument [2]."
+                ),
+            ]
+        )
+
+        answer = await synthesize_answer(
+            "What are the latest developments?",
+            web_evidence(),
+            agent=agent,
+        )
+
+        self.assertEqual(len(agent.prompts), 2)
+
+        self.assertNotIn(
+            "These developments show rapid progress.",
+            answer,
+        )
+
+        self.assertIn(
+            "Alpha launched a program [1].",
+            answer,
+        )
+        self.assertIn(
+            "Beta announced an instrument [2].",
+            answer,
+        )
+
+        self.assertIn(
+            "remove that line entirely",
+            agent.prompts[1],
+        )
+
+
+class AgentSynthesisDeterministicRepairTests(
+    unittest.IsolatedAsyncioTestCase
+):
+    async def test_second_uncited_conclusion_is_removed(self):
+        agent = FakeAgent(
+            outputs=[
+                (
+                    "Developments:\n"
+                    "1. Alpha launched a program [1].\n"
+                    "Uncited first conclusion."
+                ),
+                (
+                    "Developments:\n"
+                    "1. Alpha launched a program [1].\n"
+                    "2. Beta announced an instrument [2].\n"
+                    "Uncited corrected conclusion."
+                ),
+            ]
+        )
+
+        answer = await synthesize_answer(
+            "What are the developments?",
+            web_evidence(),
+            agent=agent,
+        )
+
+        self.assertEqual(len(agent.prompts), 2)
+
+        self.assertNotIn(
+            "Uncited corrected conclusion.",
+            answer,
+        )
+        self.assertIn(
+            "1. Alpha launched a program [1].",
+            answer,
+        )
+        self.assertIn(
+            "2. Beta announced an instrument [2].",
+            answer,
+        )
+        self.assertEqual(
+            answer.count("Sources:"),
+            1,
+        )
+
+    async def test_invalid_source_index_still_fails_closed(self):
+        from app.agent_output_validator import (
+            AgentOutputValidationError,
+        )
+
+        agent = FakeAgent(
+            outputs=[
+                "Unsupported claim [99].",
+                "Still unsupported [99].",
+            ]
+        )
+
         with self.assertRaisesRegex(
             AgentOutputValidationError,
             "after one correction attempt",
@@ -577,4 +701,30 @@ class AgentSynthesisPerLineCoverageTests(
                 agent=agent,
             )
 
-        self.assertEqual(len(agent.prompts), 2)
+    async def test_model_sources_block_still_fails_if_repeated(self):
+        from app.agent_output_validator import (
+            AgentOutputValidationError,
+        )
+
+        bad = (
+            "Supported statement [1].\n\n"
+            "Sources:\n"
+            "[1] Model-created source"
+        )
+
+        agent = FakeAgent(
+            outputs=[
+                bad,
+                bad,
+            ]
+        )
+
+        with self.assertRaisesRegex(
+            AgentOutputValidationError,
+            "after one correction attempt",
+        ):
+            await synthesize_answer(
+                "What are the developments?",
+                web_evidence(),
+                agent=agent,
+            )

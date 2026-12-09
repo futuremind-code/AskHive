@@ -282,3 +282,102 @@ class PerLineCitationCoverageTests(unittest.TestCase):
             ),
             answer,
         )
+
+
+class UncitedLineRepairTests(unittest.TestCase):
+    def test_removes_only_identified_uncited_lines(self):
+        from app.agent_evidence_fidelity import (
+            UncitedFactualLinesError,
+            remove_uncited_factual_lines,
+        )
+
+        answer = (
+            "Developments:\n"
+            "1. Alpha launched a program [1].\n"
+            "2. Beta announced an instrument [2].\n"
+            "These developments show rapid progress."
+        )
+
+        error = UncitedFactualLinesError(
+            (
+                (
+                    4,
+                    "These developments show rapid progress.",
+                ),
+            )
+        )
+
+        repaired = remove_uncited_factual_lines(
+            answer,
+            error,
+        )
+
+        self.assertEqual(
+            repaired,
+            (
+                "Developments:\n"
+                "1. Alpha launched a program [1].\n"
+                "2. Beta announced an instrument [2]."
+            ),
+        )
+
+    def test_repaired_answer_passes_validation(self):
+        from app.agent_evidence_fidelity import (
+            UncitedFactualLinesError,
+            remove_uncited_factual_lines,
+        )
+
+        answer = (
+            "Developments:\n"
+            "1. Alpha launched a program [1].\n"
+            "2. Beta announced an instrument [2].\n"
+            "These developments show rapid progress."
+        )
+
+        error = UncitedFactualLinesError(
+            (
+                (
+                    4,
+                    "These developments show rapid progress.",
+                ),
+            )
+        )
+
+        repaired = remove_uncited_factual_lines(
+            answer,
+            error,
+        )
+
+        self.assertEqual(
+            validate_web_citations(
+                repaired,
+                web_evidence(),
+            ),
+            repaired,
+        )
+
+    def test_repair_rejects_empty_remaining_answer(self):
+        from app.agent_evidence_fidelity import (
+            UncitedFactualLinesError,
+            remove_uncited_factual_lines,
+        )
+
+        answer = "Unsupported factual conclusion."
+
+        error = UncitedFactualLinesError(
+            (
+                (
+                    1,
+                    "Unsupported factual conclusion.",
+                ),
+            )
+        )
+
+        with self.assertRaisesRegex(
+            EvidenceFidelityError,
+            "left no answer",
+        ):
+            remove_uncited_factual_lines(
+                answer,
+                error,
+            )

@@ -18,8 +18,10 @@ from app.agent_output_validator import (
 )
 from app.agent_evidence_fidelity import (
     EvidenceFidelityError,
+    UncitedFactualLinesError,
     finalize_web_answer,
     format_numbered_web_evidence,
+    remove_uncited_factual_lines,
     validate_web_citations,
 )
 
@@ -159,8 +161,12 @@ async def synthesize_answer(
             "Answer the user's requested deliverable directly using "
             "only the supplied evidence. "
             "For web evidence, every factual bullet, numbered item, "
-            "paragraph, and conclusion line must include at least one "
-            "supplied citation marker such as [1] or [2]. "
+            "paragraph, summary, and conclusion line must include at least "
+            "one supplied citation marker such as [1] or [2]. "
+            "Review every non-heading line before answering. "
+            "If a factual line does not have a supporting supplied source, "
+            "remove that line entirely instead of leaving it uncited. "
+            "Do not add an uncited summary or concluding sentence. "
             "Use only supplied source numbers. "
             "Do not create a Sources section."
         )
@@ -190,6 +196,27 @@ async def synthesize_answer(
                 )
 
             return validated
+        except UncitedFactualLinesError as retry_error:
+            repaired_answer = remove_uncited_factual_lines(
+                retry_answer,
+                retry_error,
+            )
+
+            # Re-run every deterministic validator after repair.
+            validated = validate_agent_output(
+                repaired_answer,
+                evidence,
+            )
+            validate_web_citations(
+                validated,
+                evidence,
+            )
+
+            return finalize_web_answer(
+                validated,
+                evidence,
+            )
+
         except (
             AgentOutputValidationError,
             EvidenceFidelityError,

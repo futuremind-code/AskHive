@@ -8,6 +8,26 @@ class EvidenceFidelityError(ValueError):
     """Raised when an answer violates the evidence citation contract."""
 
 
+class UncitedFactualLinesError(EvidenceFidelityError):
+    """Raised when substantive answer lines lack source citations."""
+
+    def __init__(
+        self,
+        uncited_lines: tuple[tuple[int, str], ...],
+    ):
+        self.uncited_lines = uncited_lines
+
+        line_numbers = ", ".join(
+            str(line_number)
+            for line_number, _ in uncited_lines
+        )
+
+        super().__init__(
+            "Web-grounded output contains uncited "
+            f"factual lines: {line_numbers}."
+        )
+
+
 INLINE_CITATION_PATTERN = re.compile(
     r"\[(\d+)\]"
 )
@@ -207,16 +227,45 @@ def validate_web_citations(
     )
 
     if uncited_lines:
-        line_numbers = ", ".join(
-            str(line_number)
-            for line_number, _ in uncited_lines
-        )
-        raise EvidenceFidelityError(
-            "Web-grounded output contains uncited "
-            f"factual lines: {line_numbers}."
+        raise UncitedFactualLinesError(
+            uncited_lines
         )
 
     return normalized
+
+
+def remove_uncited_factual_lines(
+    answer: str,
+    error: UncitedFactualLinesError,
+) -> str:
+    if not isinstance(answer, str):
+        raise TypeError("Answer must be a string.")
+
+    rejected_line_numbers = {
+        line_number
+        for line_number, _ in error.uncited_lines
+    }
+
+    kept_lines = [
+        line
+        for line_number, line in enumerate(
+            answer.splitlines(),
+            start=1,
+        )
+        if line_number not in rejected_line_numbers
+    ]
+
+    while kept_lines and not kept_lines[-1].strip():
+        kept_lines.pop()
+
+    repaired = "\n".join(kept_lines).strip()
+
+    if not repaired:
+        raise EvidenceFidelityError(
+            "Removing uncited lines left no answer."
+        )
+
+    return repaired
 
 
 def render_web_sources(
