@@ -26,6 +26,9 @@ EXPECTATION_KEYS = frozenset({
     "retrieval_type",
     "answer_contains",
     "answer_excludes",
+    "tools_used_contains",
+    "tools_used_excludes",
+    "tools_used_exact",
 })
 
 CASE_KEYS = frozenset({
@@ -121,6 +124,9 @@ class BenchmarkExpectation:
     retrieval_type: str | None = None
     answer_contains: tuple[str, ...] = ()
     answer_excludes: tuple[str, ...] = ()
+    tools_used_contains: tuple[str, ...] = ()
+    tools_used_excludes: tuple[str, ...] = ()
+    tools_used_exact: tuple[str, ...] | None = None
 
     @classmethod
     def from_dict(cls, value: dict[str, Any]):
@@ -167,6 +173,27 @@ class BenchmarkExpectation:
             reject_duplicates=True,
         )
 
+        tools_used_contains = _string_list(
+            value.get("tools_used_contains"),
+            "expectation tools_used_contains",
+            reject_duplicates=True,
+        )
+
+        tools_used_excludes = _string_list(
+            value.get("tools_used_excludes"),
+            "expectation tools_used_excludes",
+            reject_duplicates=True,
+        )
+
+        if "tools_used_exact" in value:
+            tools_used_exact = _string_list(
+                value.get("tools_used_exact"),
+                "expectation tools_used_exact",
+                reject_duplicates=True,
+            )
+        else:
+            tools_used_exact = None
+
         required = {
             phrase.casefold()
             for phrase in answer_contains
@@ -184,12 +211,57 @@ class BenchmarkExpectation:
                 f"forbid the same phrase(s): {names}"
             )
 
+        required_tools = {
+            tool.casefold()
+            for tool in tools_used_contains
+        }
+        forbidden_tools = {
+            tool.casefold()
+            for tool in tools_used_excludes
+        }
+        tool_overlap = required_tools & forbidden_tools
+
+        if tool_overlap:
+            names = ", ".join(sorted(tool_overlap))
+            raise ValueError(
+                "Benchmark expectation cannot both require and "
+                f"forbid the same tool(s): {names}"
+            )
+
+        if tools_used_exact is not None:
+            exact_tools = {
+                tool.casefold()
+                for tool in tools_used_exact
+            }
+
+            missing_required = required_tools - exact_tools
+            forbidden_exact = forbidden_tools & exact_tools
+
+            if missing_required:
+                names = ", ".join(sorted(missing_required))
+                raise ValueError(
+                    "Benchmark expectation tools_used_exact is "
+                    "missing required tool(s): "
+                    f"{names}"
+                )
+
+            if forbidden_exact:
+                names = ", ".join(sorted(forbidden_exact))
+                raise ValueError(
+                    "Benchmark expectation tools_used_exact "
+                    "contains forbidden tool(s): "
+                    f"{names}"
+                )
+
         return cls(
             status=status,
             grounded=grounded,
             retrieval_type=retrieval_type,
             answer_contains=answer_contains,
             answer_excludes=answer_excludes,
+            tools_used_contains=tools_used_contains,
+            tools_used_excludes=tools_used_excludes,
+            tools_used_exact=tools_used_exact,
         )
 
     @property
@@ -200,6 +272,9 @@ class BenchmarkExpectation:
             self.retrieval_type is not None,
             bool(self.answer_contains),
             bool(self.answer_excludes),
+            bool(self.tools_used_contains),
+            bool(self.tools_used_excludes),
+            self.tools_used_exact is not None,
         ))
 
 
