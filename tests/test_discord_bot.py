@@ -224,7 +224,7 @@ class DiscordBotAdapterTests(unittest.TestCase):
         gate.release.assert_not_called()
         interaction.followup.send.assert_awaited_once_with(
             (
-                "Ask Hive is already answering another question. "
+                "Ask Hive is busy answering another question. "
                 "Please try again shortly."
             ),
             suppress_embeds=True,

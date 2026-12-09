@@ -160,7 +160,7 @@ async def ask_command(
         )
         await interaction.followup.send(
             (
-                "Ask Hive is already answering another question. "
+                "Ask Hive is busy answering another question. "
                 "Please try again shortly."
             ),
             suppress_embeds=True,

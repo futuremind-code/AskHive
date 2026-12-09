@@ -174,7 +174,7 @@ async def protect_chat_requests(request: Request, call_next):
         )
         return _json_error(
             429,
-            "Ask Hive is helping someone else right now. Please try again shortly.",
+            "Ask Hive is busy answering another question. Please try again shortly.",
             retry_after=5,
             reason="server_busy",
         )
