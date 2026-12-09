@@ -186,11 +186,13 @@ class EvidencePolicyTests(unittest.TestCase):
                         "title": "Social post",
                         "url": "https://facebook.com/example",
                         "score": 0.99,
+                        "published_date": "Tue, 08 Dec 2026 19:00:00 GMT",
                     },
                     {
                         "title": "Official source",
                         "url": "https://nasa.gov/example",
                         "score": 0.70,
+                        "published_date": "Tue, 08 Dec 2026 19:00:00 GMT",
                     },
                 ]
             )
@@ -219,6 +221,7 @@ class EvidencePolicyTests(unittest.TestCase):
                     "title": "Official source",
                     "url": "https://nasa.gov/example",
                     "score": 0.70,
+                    "published_date": "Tue, 08 Dec 2026 19:00:00 GMT",
                 }
             ]
         )
@@ -242,10 +245,12 @@ class EvidencePolicyTests(unittest.TestCase):
                         {
                             "title": "Facebook post",
                             "url": "https://facebook.com/example",
+                            "published_date": "Tue, 08 Dec 2026 19:00:00 GMT",
                         },
                         {
                             "title": "Reddit post",
                             "url": "https://reddit.com/r/example",
+                            "published_date": "Tue, 08 Dec 2026 19:00:00 GMT",
                         },
                     ]
                 )
@@ -297,6 +302,7 @@ class CandidatePoolTests(unittest.TestCase):
                 "title": f"General {index}",
                 "url": f"https://example{index}.com/article",
                 "score": 0.90 - (index * 0.01),
+                "published_date": "Tue, 08 Dec 2026 19:00:00 GMT",
             }
             for index in range(8)
         ]
@@ -307,11 +313,13 @@ class CandidatePoolTests(unittest.TestCase):
                     "title": "NASA Primary",
                     "url": "https://nasa.gov/primary",
                     "score": 0.50,
+                    "published_date": "Tue, 08 Dec 2026 19:00:00 GMT",
                 },
                 {
                     "title": "University Research",
                     "url": "https://example.edu/research",
                     "score": 0.55,
+                    "published_date": "Tue, 08 Dec 2026 19:00:00 GMT",
                 },
             ]
         )
@@ -636,3 +644,230 @@ class RecencyRankingTests(unittest.TestCase):
         self.assertTrue(
             filtered["recency_ranking_applied"]
         )
+
+
+class FreshnessCutoffTests(unittest.TestCase):
+    def setUp(self):
+        from datetime import datetime, timezone
+
+        self.now = datetime(
+            2026,
+            12,
+            8,
+            21,
+            0,
+            tzinfo=timezone.utc,
+        )
+
+    def test_latest_query_removes_source_older_than_one_year(self):
+        from app.web_source_quality import (
+            filter_results_by_freshness,
+        )
+
+        results = filter_results_by_freshness(
+            [
+                {
+                    "title": "Fresh source",
+                    "url": "https://example.com/fresh",
+                    "published_date": (
+                        "Tue, 08 Dec 2026 19:00:00 GMT"
+                    ),
+                },
+                {
+                    "title": "Stale source",
+                    "url": "https://example.com/stale",
+                    "published_date": (
+                        "Thu, 07 Jun 2018 18:13:42 GMT"
+                    ),
+                },
+            ],
+            query="latest AI news",
+            now=self.now,
+        )
+
+        self.assertEqual(
+            [item["title"] for item in results],
+            ["Fresh source"],
+        )
+
+    def test_source_exactly_at_cutoff_is_retained(self):
+        from app.web_source_quality import (
+            is_within_freshness_cutoff,
+        )
+
+        self.assertTrue(
+            is_within_freshness_cutoff(
+                "Tue, 08 Dec 2025 21:00:00 GMT",
+                now=self.now,
+            )
+        )
+
+    def test_source_older_than_cutoff_is_rejected(self):
+        from app.web_source_quality import (
+            is_within_freshness_cutoff,
+        )
+
+        self.assertFalse(
+            is_within_freshness_cutoff(
+                "Mon, 08 Dec 2025 20:59:59 GMT",
+                now=self.now,
+            )
+        )
+
+    def test_missing_date_is_rejected_for_latest_query(self):
+        from app.web_source_quality import (
+            filter_results_by_freshness,
+        )
+
+        results = filter_results_by_freshness(
+            [
+                {
+                    "title": "Undated source",
+                    "url": "https://example.com/undated",
+                }
+            ],
+            query="latest AI news",
+            now=self.now,
+        )
+
+        self.assertEqual(results, [])
+
+    def test_invalid_date_is_rejected_for_latest_query(self):
+        from app.web_source_quality import (
+            filter_results_by_freshness,
+        )
+
+        results = filter_results_by_freshness(
+            [
+                {
+                    "title": "Invalid date",
+                    "url": "https://example.com/invalid",
+                    "published_date": "date unavailable",
+                }
+            ],
+            query="latest AI news",
+            now=self.now,
+        )
+
+        self.assertEqual(results, [])
+
+    def test_future_date_is_rejected_for_latest_query(self):
+        from app.web_source_quality import (
+            filter_results_by_freshness,
+        )
+
+        results = filter_results_by_freshness(
+            [
+                {
+                    "title": "Future source",
+                    "url": "https://example.com/future",
+                    "published_date": (
+                        "Wed, 09 Dec 2026 21:00:00 GMT"
+                    ),
+                }
+            ],
+            query="latest AI news",
+            now=self.now,
+        )
+
+        self.assertEqual(results, [])
+
+    def test_non_current_query_preserves_old_and_undated_sources(self):
+        from app.web_source_quality import (
+            filter_results_by_freshness,
+        )
+
+        source_results = [
+            {
+                "title": "Historical source",
+                "url": "https://example.com/history",
+                "published_date": (
+                    "Thu, 07 Jun 2018 18:13:42 GMT"
+                ),
+            },
+            {
+                "title": "Undated source",
+                "url": "https://example.com/undated",
+            },
+        ]
+
+        results = filter_results_by_freshness(
+            source_results,
+            query="history of artificial intelligence",
+            now=self.now,
+        )
+
+        self.assertEqual(
+            [item["title"] for item in results],
+            [
+                "Historical source",
+                "Undated source",
+            ],
+        )
+
+    def test_policy_records_freshness_metadata(self):
+        filtered = apply_web_source_quality(
+            evidence_with(
+                [
+                    {
+                        "title": "Fresh source",
+                        "url": "https://example.com/fresh",
+                        "published_date": (
+                            "Tue, 08 Dec 2026 19:00:00 GMT"
+                        ),
+                    },
+                    {
+                        "title": "Stale source",
+                        "url": "https://example.com/stale",
+                        "published_date": (
+                            "Thu, 07 Jun 2018 18:13:42 GMT"
+                        ),
+                    },
+                ]
+            ),
+            now=self.now,
+        )
+
+        self.assertTrue(
+            filtered["freshness_cutoff_applied"]
+        )
+        self.assertEqual(
+            filtered["freshness_cutoff_days"],
+            365,
+        )
+        self.assertEqual(
+            filtered["source_count_before_quality"],
+            2,
+        )
+        self.assertEqual(
+            filtered["source_count_after_freshness"],
+            1,
+        )
+        self.assertEqual(
+            filtered["source_count_after_quality"],
+            1,
+        )
+
+    def test_all_stale_sources_fail_closed(self):
+        from app.web_source_quality import (
+            WebSourceQualityError,
+        )
+
+        with self.assertRaisesRegex(
+            WebSourceQualityError,
+            "no sufficiently fresh sources",
+        ):
+            apply_web_source_quality(
+                evidence_with(
+                    [
+                        {
+                            "title": "Old source",
+                            "url": "https://example.com/old",
+                            "published_date": (
+                                "Thu, 07 Jun 2018 18:13:42 GMT"
+                            ),
+                        }
+                    ]
+                ),
+                now=self.now,
+            )

@@ -61,6 +61,7 @@ class AgentGraphTraversalTests(unittest.IsolatedAsyncioTestCase):
                         "title": "Test evidence",
                         "url": "https://example.com/test",
                         "content": "Offline test evidence.",
+                        "published_date": "Tue, 08 Dec 2026 19:00:00 GMT",
                     }
                 ],
             }
@@ -397,12 +398,14 @@ class AgentGraphSourceQualityTests(
                         "url": "https://facebook.com/example",
                         "content": "Weak social evidence.",
                         "score": 0.99,
+                        "published_date": "Tue, 08 Dec 2026 19:00:00 GMT",
                     },
                     {
                         "title": "NASA release",
                         "url": "https://nasa.gov/example",
                         "content": "Primary NASA evidence.",
                         "score": 0.70,
+                        "published_date": "Tue, 08 Dec 2026 19:00:00 GMT",
                     },
                 ],
             }
@@ -460,18 +463,21 @@ class AgentGraphSourceQualityTests(
                         "url": "https://en.wikipedia.org/wiki/Space",
                         "content": "General evidence.",
                         "score": 0.95,
+                        "published_date": "Tue, 08 Dec 2026 19:00:00 GMT",
                     },
                     {
                         "title": "NASA",
                         "url": "https://nasa.gov/news",
                         "content": "Primary evidence.",
                         "score": 0.60,
+                        "published_date": "Tue, 08 Dec 2026 19:00:00 GMT",
                     },
                     {
                         "title": "Britannica",
                         "url": "https://britannica.com/space",
                         "content": "Institutional evidence.",
                         "score": 0.80,
+                        "published_date": "Tue, 08 Dec 2026 19:00:00 GMT",
                     },
                 ],
             }

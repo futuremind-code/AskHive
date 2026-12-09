@@ -46,6 +46,8 @@ RECENCY_QUERY_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+LATEST_SOURCE_MAX_AGE_DAYS = 365
+
 
 def normalize_hostname(url: str) -> str:
     if not isinstance(url, str):
@@ -179,6 +181,68 @@ def parse_published_date(
         )
 
     return parsed
+
+
+def is_within_freshness_cutoff(
+    published_date: Any,
+    *,
+    now: datetime,
+    max_age_days: int = LATEST_SOURCE_MAX_AGE_DAYS,
+) -> bool:
+    parsed = parse_published_date(
+        published_date
+    )
+
+    if parsed is None:
+        return False
+
+    if now.tzinfo is None:
+        now = now.replace(
+            tzinfo=timezone.utc
+        )
+    else:
+        now = now.astimezone(
+            timezone.utc
+        )
+
+    age_seconds = (
+        now - parsed
+    ).total_seconds()
+
+    if age_seconds < 0:
+        return False
+
+    age_days = age_seconds / 86400
+
+    return age_days <= max_age_days
+
+
+def filter_results_by_freshness(
+    results: list[dict[str, Any]],
+    *,
+    query: str,
+    now: datetime,
+    max_age_days: int = LATEST_SOURCE_MAX_AGE_DAYS,
+) -> list[dict[str, Any]]:
+    if not is_recency_sensitive_query(query):
+        return [
+            deepcopy(item)
+            for item in results
+            if isinstance(item, dict)
+        ]
+
+    return [
+        deepcopy(item)
+        for item in results
+        if (
+            isinstance(item, dict)
+            and is_within_freshness_cutoff(
+                item.get("published_date"),
+                now=now,
+                max_age_days=max_age_days,
+            )
+        )
+    ]
 
 
 def freshness_bucket(
@@ -331,8 +395,25 @@ def apply_web_source_quality(
         evidence.get("query") or ""
     ).strip()
 
-    approved = rank_web_results(
+    if now is None:
+        now = datetime.now(timezone.utc)
+
+    freshness_eligible = filter_results_by_freshness(
         results,
+        query=query,
+        now=now,
+    )
+
+    if (
+        is_recency_sensitive_query(query)
+        and not freshness_eligible
+    ):
+        raise WebSourceQualityError(
+            "Web search returned no sufficiently fresh sources."
+        )
+
+    approved = rank_web_results(
+        freshness_eligible,
         query=query,
         now=now,
     )[:max_results]
@@ -348,7 +429,18 @@ def apply_web_source_quality(
     filtered["recency_ranking_applied"] = (
         is_recency_sensitive_query(query)
     )
+    filtered["freshness_cutoff_applied"] = (
+        is_recency_sensitive_query(query)
+    )
+    filtered["freshness_cutoff_days"] = (
+        LATEST_SOURCE_MAX_AGE_DAYS
+        if is_recency_sensitive_query(query)
+        else None
+    )
     filtered["source_count_before_quality"] = len(results)
+    filtered["source_count_after_freshness"] = len(
+        freshness_eligible
+    )
     filtered["source_count_after_quality"] = len(approved)
 
     return filtered

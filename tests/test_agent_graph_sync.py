@@ -16,6 +16,7 @@ def fake_web_search(query, *, max_results=5):
                 "title": "Test source",
                 "url": "https://example.com",
                 "content": "Evidence-backed fact.",
+                "published_date": "Tue, 08 Dec 2026 19:00:00 GMT",
             }
         ],
     }
