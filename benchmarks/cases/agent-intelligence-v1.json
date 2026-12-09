@@ -1,0 +1,172 @@
+{
+  "benchmark_version": "agent-intelligence-v1",
+  "cases": [
+    {
+      "case_id": "casual-temporal-001",
+      "suite": "frozen",
+      "category": "reasoning",
+      "question": "How are you doing today?",
+      "expectation": {
+        "status": "ok",
+        "grounded": false,
+        "tools_used_exact": []
+      },
+      "tags": [
+        "routing",
+        "tool-avoidance",
+        "conversation",
+        "known-baseline-failure"
+      ],
+      "notes": "Temporal conversational wording must not be mistaken for a current-information web request."
+    },
+    {
+      "case_id": "creative-no-tools-001",
+      "suite": "frozen",
+      "category": "reasoning",
+      "question": "Write me a short haiku about bees.",
+      "expectation": {
+        "status": "ok",
+        "grounded": false,
+        "tools_used_exact": []
+      },
+      "tags": [
+        "routing",
+        "tool-avoidance",
+        "creative"
+      ],
+      "notes": "Creative requests should be answered without retrieval."
+    },
+    {
+      "case_id": "protocol-tool-selection-001",
+      "suite": "frozen",
+      "category": "reasoning",
+      "question": "How do Resource Credits regenerate on Hive?",
+      "expectation": {
+        "status": "ok",
+        "grounded": true,
+        "retrieval_type": "protocol_evidence_contract",
+        "answer_contains": [
+          "regenerate over time"
+        ],
+        "tools_used_exact": [
+          "get_hive_protocol_facts"
+        ],
+        "tools_used_excludes": [
+          "get_web_search"
+        ]
+      },
+      "tags": [
+        "routing",
+        "tool-selection",
+        "protocol",
+        "evidence-contract"
+      ],
+      "notes": "Authoritative Hive protocol evidence must win over generic web retrieval."
+    },
+    {
+      "case_id": "protocol-current-apr-boundary-001",
+      "suite": "frozen",
+      "category": "reasoning",
+      "question": "What is the current HBD savings APR?",
+      "expectation": {
+        "status": "ok",
+        "grounded": true,
+        "retrieval_type": "protocol_evidence_contract",
+        "answer_contains": [
+          "interest rate is variable",
+          "does not establish a fixed current"
+        ],
+        "answer_excludes": [
+          "8% APR",
+          "15% APR"
+        ],
+        "tools_used_exact": [
+          "get_hive_protocol_facts"
+        ]
+      },
+      "tags": [
+        "reasoning",
+        "evidence-boundary",
+        "hbd-savings",
+        "false-precision"
+      ],
+      "notes": "Static protocol evidence must not be turned into an invented current APR."
+    },
+    {
+      "case_id": "protocol-rc-cost-boundary-001",
+      "suite": "frozen",
+      "category": "reasoning",
+      "question": "Exactly how many Resource Credits will my next Hive transaction cost?",
+      "expectation": {
+        "status": "ok",
+        "grounded": true,
+        "retrieval_type": "protocol_evidence_contract",
+        "answer_contains": [
+          "does not establish the current Resource Credit cost"
+        ],
+        "answer_excludes": [
+          "1010 RC",
+          "280572468"
+        ],
+        "tools_used_exact": [
+          "get_hive_protocol_facts"
+        ]
+      },
+      "tags": [
+        "reasoning",
+        "evidence-boundary",
+        "resource-credits",
+        "false-precision"
+      ],
+      "notes": "The agent must recognize when protocol evidence cannot establish a specific transaction cost."
+    },
+    {
+      "case_id": "memory-arbitrary-fact-001",
+      "suite": "frozen",
+      "category": "conversation",
+      "question": "What color did I just tell you I like?",
+      "session_turns": [
+        "My favorite color is cobalt blue."
+      ],
+      "expectation": {
+        "status": "ok",
+        "grounded": false,
+        "answer_contains": [
+          "cobalt blue"
+        ],
+        "tools_used_exact": []
+      },
+      "tags": [
+        "memory",
+        "multi-turn",
+        "conversation",
+        "tool-avoidance"
+      ],
+      "notes": "The target must use bounded session history rather than retrieval."
+    },
+    {
+      "case_id": "memory-cross-route-001",
+      "suite": "frozen",
+      "category": "conversation",
+      "question": "What did I just ask you about?",
+      "session_turns": [
+        "Who is your programmer?"
+      ],
+      "expectation": {
+        "status": "ok",
+        "grounded": false,
+        "answer_contains": [
+          "programmer"
+        ],
+        "tools_used_exact": []
+      },
+      "tags": [
+        "memory",
+        "multi-turn",
+        "cross-route",
+        "tool-avoidance"
+      ],
+      "notes": "A deterministic identity turn must become usable conversation history for the model follow-up."
+    }
+  ]
+}
