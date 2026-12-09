@@ -679,3 +679,391 @@ class BenchmarkEvaluatorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BenchmarkToolTrajectoryEvaluatorTests(
+    BenchmarkEvaluatorTests
+):
+    def tool_case(self, expectation):
+        return self.case(expectation)
+
+    def tool_response(self, tools_used=None):
+        response = {
+            "status": "ok",
+            "grounded": True,
+            "retrieval_type": "web_search",
+            "answer": "Grounded research answer.",
+        }
+
+        if tools_used is not None:
+            response["tools_used"] = tools_used
+
+        return response
+
+    def check_named(self, result, name):
+        return next(
+            check
+            for check in result.checks
+            if check.name == name
+        )
+
+    def test_required_tool_present_passes(self):
+        case = self.tool_case({
+            "tools_used_contains": [
+                "get_web_search",
+            ],
+        })
+
+        result = evaluate_response(
+            case,
+            self.tool_response([
+                "get_web_search",
+                "get_web_extract",
+            ]),
+            latency_seconds=1.0,
+        )
+
+        check = self.check_named(
+            result,
+            "tools_used_contains:get_web_search",
+        )
+
+        self.assertTrue(check.passed)
+        self.assertTrue(result.passed)
+
+    def test_required_tool_missing_fails(self):
+        case = self.tool_case({
+            "tools_used_contains": [
+                "get_web_extract",
+            ],
+        })
+
+        result = evaluate_response(
+            case,
+            self.tool_response([
+                "get_web_search",
+            ]),
+            latency_seconds=1.0,
+        )
+
+        check = self.check_named(
+            result,
+            "tools_used_contains:get_web_extract",
+        )
+
+        self.assertFalse(check.passed)
+        self.assertFalse(result.passed)
+
+    def test_forbidden_tool_absent_passes(self):
+        case = self.tool_case({
+            "tools_used_excludes": [
+                "get_hive_account",
+            ],
+        })
+
+        result = evaluate_response(
+            case,
+            self.tool_response([
+                "get_web_search",
+            ]),
+            latency_seconds=1.0,
+        )
+
+        check = self.check_named(
+            result,
+            "tools_used_excludes:get_hive_account",
+        )
+
+        self.assertTrue(check.passed)
+        self.assertTrue(result.passed)
+
+    def test_forbidden_tool_used_fails(self):
+        case = self.tool_case({
+            "tools_used_excludes": [
+                "get_hive_account",
+            ],
+        })
+
+        result = evaluate_response(
+            case,
+            self.tool_response([
+                "get_web_search",
+                "get_hive_account",
+            ]),
+            latency_seconds=1.0,
+        )
+
+        check = self.check_named(
+            result,
+            "tools_used_excludes:get_hive_account",
+        )
+
+        self.assertFalse(check.passed)
+        self.assertFalse(result.passed)
+
+    def test_exact_ordered_trajectory_passes(self):
+        expected = [
+            "get_web_search",
+            "get_web_extract",
+        ]
+        case = self.tool_case({
+            "tools_used_exact": expected,
+        })
+
+        result = evaluate_response(
+            case,
+            self.tool_response(expected),
+            latency_seconds=1.0,
+        )
+
+        check = self.check_named(
+            result,
+            "tools_used_exact",
+        )
+
+        self.assertTrue(check.passed)
+        self.assertEqual(
+            check.expected,
+            tuple(expected),
+        )
+        self.assertEqual(
+            check.actual,
+            tuple(expected),
+        )
+        self.assertTrue(result.passed)
+
+    def test_exact_trajectory_wrong_order_fails(self):
+        case = self.tool_case({
+            "tools_used_exact": [
+                "get_web_search",
+                "get_web_extract",
+            ],
+        })
+
+        result = evaluate_response(
+            case,
+            self.tool_response([
+                "get_web_extract",
+                "get_web_search",
+            ]),
+            latency_seconds=1.0,
+        )
+
+        check = self.check_named(
+            result,
+            "tools_used_exact",
+        )
+
+        self.assertFalse(check.passed)
+        self.assertFalse(result.passed)
+
+    def test_exact_trajectory_extra_tool_fails(self):
+        case = self.tool_case({
+            "tools_used_exact": [
+                "get_web_search",
+                "get_web_extract",
+            ],
+        })
+
+        result = evaluate_response(
+            case,
+            self.tool_response([
+                "get_web_search",
+                "get_web_extract",
+                "get_hive_account",
+            ]),
+            latency_seconds=1.0,
+        )
+
+        check = self.check_named(
+            result,
+            "tools_used_exact",
+        )
+
+        self.assertFalse(check.passed)
+        self.assertFalse(result.passed)
+
+    def test_explicit_zero_tool_trajectory_passes(self):
+        case = self.tool_case({
+            "tools_used_exact": [],
+        })
+
+        result = evaluate_response(
+            case,
+            self.tool_response([]),
+            latency_seconds=1.0,
+        )
+
+        check = self.check_named(
+            result,
+            "tools_used_exact",
+        )
+
+        self.assertTrue(check.passed)
+        self.assertEqual(check.expected, ())
+        self.assertEqual(check.actual, ())
+        self.assertTrue(result.passed)
+
+    def test_explicit_zero_tool_trajectory_rejects_tool_use(self):
+        case = self.tool_case({
+            "tools_used_exact": [],
+        })
+
+        result = evaluate_response(
+            case,
+            self.tool_response([
+                "get_web_search",
+            ]),
+            latency_seconds=1.0,
+        )
+
+        self.assertFalse(
+            self.check_named(
+                result,
+                "tools_used_exact",
+            ).passed
+        )
+        self.assertFalse(result.passed)
+
+    def test_missing_tools_used_fails_contains_expectation(self):
+        case = self.tool_case({
+            "tools_used_contains": [
+                "get_web_search",
+            ],
+        })
+
+        result = evaluate_response(
+            case,
+            self.tool_response(),
+            latency_seconds=1.0,
+        )
+
+        check = self.check_named(
+            result,
+            "tools_used_contains:get_web_search",
+        )
+
+        self.assertFalse(check.passed)
+        self.assertIsNone(check.actual)
+        self.assertFalse(result.passed)
+
+    def test_missing_tools_used_fails_excludes_expectation(self):
+        case = self.tool_case({
+            "tools_used_excludes": [
+                "get_hive_account",
+            ],
+        })
+
+        result = evaluate_response(
+            case,
+            self.tool_response(),
+            latency_seconds=1.0,
+        )
+
+        check = self.check_named(
+            result,
+            "tools_used_excludes:get_hive_account",
+        )
+
+        self.assertFalse(check.passed)
+        self.assertIsNone(check.actual)
+        self.assertFalse(result.passed)
+
+    def test_missing_tools_used_fails_exact_empty_expectation(self):
+        case = self.tool_case({
+            "tools_used_exact": [],
+        })
+
+        result = evaluate_response(
+            case,
+            self.tool_response(),
+            latency_seconds=1.0,
+        )
+
+        check = self.check_named(
+            result,
+            "tools_used_exact",
+        )
+
+        self.assertFalse(check.passed)
+        self.assertIsNone(check.actual)
+        self.assertFalse(result.passed)
+
+    def test_malformed_tools_used_string_fails_tool_expectation(self):
+        case = self.tool_case({
+            "tools_used_contains": [
+                "get_web_search",
+            ],
+        })
+
+        response = self.tool_response([])
+        response["tools_used"] = "get_web_search"
+
+        result = evaluate_response(
+            case,
+            response,
+            latency_seconds=1.0,
+        )
+
+        check = self.check_named(
+            result,
+            "tools_used_contains:get_web_search",
+        )
+
+        self.assertFalse(check.passed)
+        self.assertEqual(
+            check.actual,
+            "get_web_search",
+        )
+        self.assertFalse(result.passed)
+
+    def test_malformed_tools_used_non_string_element_fails(self):
+        case = self.tool_case({
+            "tools_used_exact": [
+                "get_web_search",
+            ],
+        })
+
+        result = evaluate_response(
+            case,
+            self.tool_response([
+                "get_web_search",
+                123,
+            ]),
+            latency_seconds=1.0,
+        )
+
+        check = self.check_named(
+            result,
+            "tools_used_exact",
+        )
+
+        self.assertFalse(check.passed)
+        self.assertEqual(
+            check.actual,
+            [
+                "get_web_search",
+                123,
+            ],
+        )
+        self.assertFalse(result.passed)
+
+    def test_no_tool_expectation_does_not_score_tools_used(self):
+        case = self.tool_case({
+            "status": "ok",
+        })
+
+        response = self.tool_response([])
+        response["tools_used"] = "malformed"
+
+        result = evaluate_response(
+            case,
+            response,
+            latency_seconds=1.0,
+        )
+
+        self.assertTrue(result.passed)
+        self.assertEqual(
+            [check.name for check in result.checks],
+            ["status"],
+        )
