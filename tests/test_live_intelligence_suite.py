@@ -19,7 +19,7 @@ def test_live_intelligence_v1_loads():
     suite = load_suite()
 
     assert suite.benchmark_version == "live-intelligence-v1"
-    assert len(suite.cases) == 6
+    assert len(suite.cases) == 8
 
 
 def test_every_case_is_live():
@@ -200,3 +200,91 @@ def test_live_suite_does_not_grade_latency():
             case.expectation,
             "max_latency_seconds",
         )
+
+
+def test_live_suite_contains_bare_and_explicit_rc_cases():
+    suite = load_suite()
+
+    case_ids = {
+        case.case_id
+        for case in suite.cases
+    }
+
+    assert "live-rc-bare-account-001" in case_ids
+    assert "live-rc-explicit-account-001" in case_ids
+
+
+def test_rc_account_forms_require_same_live_contract():
+    suite = load_suite()
+
+    case_ids = (
+        "live-rc-bare-account-001",
+        "live-rc-explicit-account-001",
+    )
+
+    cases = [
+        next(
+            case
+            for case in suite.cases
+            if case.case_id == case_id
+        )
+        for case_id in case_ids
+    ]
+
+    for case in cases:
+        assert (
+            case.expectation.retrieval_type
+            == "resource_credit_state"
+        )
+        assert (
+            case.expectation.tools_used_exact
+            == ("get_hive_resource_credits",)
+        )
+
+        for phrase in (
+            "Available now:",
+            "Available RC:",
+            "Maximum RC:",
+            "Live data: Hive RC API",
+        ):
+            assert (
+                phrase
+                in case.expectation.answer_contains
+            )
+
+
+def test_rc_account_forms_differ_only_by_account_syntax():
+    suite = load_suite()
+
+    bare = next(
+        case
+        for case in suite.cases
+        if case.case_id
+        == "live-rc-bare-account-001"
+    )
+    explicit = next(
+        case
+        for case in suite.cases
+        if case.case_id
+        == "live-rc-explicit-account-001"
+    )
+
+    assert bare.question == (
+        "How much RC does futuremind have?"
+    )
+    assert explicit.question == (
+        "How much RC does @futuremind have?"
+    )
+
+    assert (
+        bare.expectation.retrieval_type
+        == explicit.expectation.retrieval_type
+    )
+    assert (
+        bare.expectation.tools_used_exact
+        == explicit.expectation.tools_used_exact
+    )
+    assert (
+        bare.expectation.answer_contains
+        == explicit.expectation.answer_contains
+    )

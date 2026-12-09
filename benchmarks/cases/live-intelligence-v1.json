@@ -136,6 +136,64 @@
         "grounding"
       ],
       "notes": "Tests that live web-grounded synthesis presents at least one numbered citation and a source inventory."
+    },
+    {
+      "case_id": "live-rc-bare-account-001",
+      "suite": "live",
+      "category": "hive_retrieval",
+      "question": "How much RC does futuremind have?",
+      "expectation": {
+        "status": "ok",
+        "grounded": true,
+        "retrieval_type": "resource_credit_state",
+        "tools_used_exact": [
+          "get_hive_resource_credits"
+        ],
+        "answer_contains": [
+          "Available now:",
+          "Available RC:",
+          "Maximum RC:",
+          "Live data: Hive RC API"
+        ]
+      },
+      "tags": [
+        "live",
+        "hive",
+        "resource-credits",
+        "bare-account",
+        "account-resolution",
+        "tool-selection"
+      ],
+      "notes": "A verified bare Hive account name must route to live Resource Credit state."
+    },
+    {
+      "case_id": "live-rc-explicit-account-001",
+      "suite": "live",
+      "category": "hive_retrieval",
+      "question": "How much RC does @futuremind have?",
+      "expectation": {
+        "status": "ok",
+        "grounded": true,
+        "retrieval_type": "resource_credit_state",
+        "tools_used_exact": [
+          "get_hive_resource_credits"
+        ],
+        "answer_contains": [
+          "Available now:",
+          "Available RC:",
+          "Maximum RC:",
+          "Live data: Hive RC API"
+        ]
+      },
+      "tags": [
+        "live",
+        "hive",
+        "resource-credits",
+        "explicit-account",
+        "account-resolution",
+        "tool-selection"
+      ],
+      "notes": "Explicit @account syntax must route to the same live Resource Credit state contract as the bare verified account form."
     }
   ]
 }
