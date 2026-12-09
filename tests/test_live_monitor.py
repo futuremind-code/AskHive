@@ -59,7 +59,7 @@ class LiveMonitorActivityTests(unittest.TestCase):
         )
 
         self.assertIn("[DISCORD DONE]", output)
-        self.assertIn("2.35s", output)
+        self.assertIn("reasoned=2.35s", output)
         self.assertIn("status=ok", output)
         self.assertEqual(state["completed"], 1)
 

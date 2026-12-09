@@ -197,7 +197,7 @@ def process_activity_entry(entry, state):
     print_event(
         label,
         requester,
-        f"{duration_text} | status={status}",
+        f"reasoned={duration_text} | status={status}",
         when,
     )
 
