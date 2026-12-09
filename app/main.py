@@ -721,6 +721,13 @@ def answer_question(
         username,
     ):
         try:
+            if progress_callback:
+                progress_callback(
+                    "retrieving",
+                    0,
+                    0,
+                )
+
             rc_state = build_current_resource_credit_state(
                 username
             )
@@ -1075,6 +1082,13 @@ def answer_question(
             }
 
         if evidence is not None:
+            if progress_callback:
+                progress_callback(
+                    "synthesizing",
+                    0,
+                    0,
+                )
+
             answer = generate(
                 message,
                 evidence=evidence,
@@ -1092,8 +1106,18 @@ def answer_question(
             route = route_question(message)
 
             if route.route == Route.WEB_SEARCH:
-                result = run_web_graph_sync(message)
+                result = run_web_graph_sync(
+                    message,
+                    progress=progress_callback,
+                )
             else:
+                if progress_callback:
+                    progress_callback(
+                        "analyzing",
+                        0,
+                        0,
+                    )
+
                 result = _tool_agent.answer(
                     message,
                     history=history,
@@ -1175,6 +1199,17 @@ def chat(request: ChatRequest):
         request.message,
         session_id=request.session_id,
         progress_id=request.progress_id,
+    )
+
+
+@app.get(
+    "/assets/hive-mark.svg",
+    include_in_schema=False,
+)
+def hive_mark():
+    return FileResponse(
+        STATIC_DIR / "assets" / "hive-mark.svg",
+        media_type="image/svg+xml",
     )
 
 

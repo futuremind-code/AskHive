@@ -29,7 +29,8 @@ class GraphRouteInterceptionTests(unittest.TestCase):
         )
 
         web_graph.assert_called_once_with(
-            "What's the latest news about artificial intelligence?"
+            "What's the latest news about artificial intelligence?",
+            progress=None,
         )
         tool_agent.answer.assert_not_called()
 

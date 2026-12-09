@@ -30,10 +30,30 @@ async def _run_web_graph(
     *,
     web_search: Callable[..., dict[str, Any]],
     synthesizer: Callable[..., Any],
+    progress: Callable[[str, int, int], None] | None = None,
 ) -> ToolAgentResult:
+    def report(stage: str) -> None:
+        if progress is not None:
+            progress(stage, 0, 0)
+
+    def tracked_web_search(*args, **kwargs):
+        report("retrieving")
+        evidence = web_search(*args, **kwargs)
+        report("analyzing")
+        return evidence
+
+    async def tracked_synthesizer(*args, **kwargs):
+        report("synthesizing")
+        result = synthesizer(*args, **kwargs)
+
+        if hasattr(result, "__await__"):
+            return await result
+
+        return result
+
     graph = build_routing_graph(
-        web_search=web_search,
-        synthesizer=synthesizer,
+        web_search=tracked_web_search,
+        synthesizer=tracked_synthesizer,
     )
     state = GraphState()
 
@@ -101,6 +121,7 @@ def run_web_graph_sync(
     *,
     web_search: Callable[..., dict[str, Any]] = search_web,
     synthesizer: Callable[..., Any] = synthesize_answer,
+    progress: Callable[[str, int, int], None] | None = None,
 ) -> ToolAgentResult:
     message = str(message).strip()
 
@@ -112,6 +133,7 @@ def run_web_graph_sync(
             message,
             web_search=web_search,
             synthesizer=synthesizer,
+            progress=progress,
         )
 
     try:
