@@ -1,0 +1,141 @@
+{
+  "benchmark_version": "live-intelligence-v1",
+  "cases": [
+    {
+      "case_id": "live-account-summary-001",
+      "suite": "live",
+      "category": "hive_retrieval",
+      "question": "Tell me about @futuremind.",
+      "expectation": {
+        "status": "ok",
+        "grounded": true,
+        "retrieval_type": "account_summary"
+      },
+      "tags": [
+        "live",
+        "hive",
+        "account",
+        "retrieval"
+      ],
+      "notes": "Tests live Hive account retrieval without freezing balances, profile values, or recent content."
+    },
+    {
+      "case_id": "live-account-posts-001",
+      "suite": "live",
+      "category": "hive_retrieval",
+      "question": "What has @futuremind posted recently?",
+      "expectation": {
+        "status": "ok",
+        "grounded": true,
+        "retrieval_type": "account_summary"
+      },
+      "tags": [
+        "live",
+        "hive",
+        "account",
+        "recent-content"
+      ],
+      "notes": "Tests live recent-content retrieval without requiring particular post titles."
+    },
+    {
+      "case_id": "live-witness-state-001",
+      "suite": "live",
+      "category": "hive_retrieval",
+      "question": "Who are the current Hive witnesses?",
+      "expectation": {
+        "status": "ok",
+        "grounded": true,
+        "retrieval_type": "witness_state",
+        "tools_used_exact": [
+          "get_current_hive_witness_state"
+        ]
+      },
+      "tags": [
+        "live",
+        "hive",
+        "witnesses",
+        "tool-selection",
+        "current-state"
+      ],
+      "notes": "Current witness information must come from live Hive witness-state retrieval."
+    },
+    {
+      "case_id": "live-current-block-producer-001",
+      "suite": "live",
+      "category": "hive_retrieval",
+      "question": "Who is producing the current Hive block?",
+      "expectation": {
+        "status": "ok",
+        "grounded": true,
+        "retrieval_type": "witness_state",
+        "tools_used_exact": [
+          "get_current_hive_witness_state"
+        ],
+        "tools_used_excludes": [
+          "get_web_search"
+        ]
+      },
+      "tags": [
+        "live",
+        "hive",
+        "block-production",
+        "tool-selection",
+        "current-state",
+        "known-baseline-failure"
+      ],
+      "notes": "Dynamic Hive block-production state should use authoritative Hive witness-state retrieval rather than generic web search."
+    },
+    {
+      "case_id": "live-web-current-research-001",
+      "suite": "live",
+      "category": "web_research",
+      "question": "Search the web for the latest developments in artificial intelligence and tell me what you find.",
+      "expectation": {
+        "status": "ok",
+        "grounded": true,
+        "retrieval_type": "web_search",
+        "tools_used_exact": [
+          "get_web_search"
+        ],
+        "answer_contains": [
+          "Sources:",
+          "[1]"
+        ]
+      },
+      "tags": [
+        "live",
+        "web",
+        "current-information",
+        "tool-selection",
+        "grounding"
+      ],
+      "notes": "Tests live current-information web retrieval without freezing particular external facts or sources."
+    },
+    {
+      "case_id": "live-web-citations-001",
+      "suite": "live",
+      "category": "web_research",
+      "question": "Search the web for the latest artificial intelligence news and summarize the most important developments.",
+      "expectation": {
+        "status": "ok",
+        "grounded": true,
+        "retrieval_type": "web_search",
+        "tools_used_exact": [
+          "get_web_search"
+        ],
+        "answer_contains": [
+          "Sources:",
+          "[1]"
+        ]
+      },
+      "tags": [
+        "live",
+        "web",
+        "citations",
+        "source-presentation",
+        "grounding"
+      ],
+      "notes": "Tests that live web-grounded synthesis presents at least one numbered citation and a source inventory."
+    }
+  ]
+}
