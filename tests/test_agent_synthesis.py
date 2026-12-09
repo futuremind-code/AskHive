@@ -14,7 +14,7 @@ class FakeResult:
 class FakeAgent:
     def __init__(
         self,
-        output="SYNTHESIZED ANSWER",
+        output="SYNTHESIZED ANSWER [1]",
         outputs=None,
     ):
         self.output = output
@@ -180,17 +180,23 @@ class AgentSynthesisEvidenceTests(
 
         prompt = agent.prompts[0]
 
-        self.assertIn("RETRIEVED EVIDENCE:", prompt)
+        self.assertIn("WEB SEARCH EVIDENCE:", prompt)
         self.assertIn("TEST-CULTIVAR-ALPHA", prompt)
         self.assertIn("TEST-CULTIVAR-BETA", prompt)
-        self.assertIn("https://example.com/one", prompt)
-        self.assertIn("https://example.com/two", prompt)
+        self.assertNotIn(
+            "https://example.com/one",
+            prompt,
+        )
+        self.assertNotIn(
+            "https://example.com/two",
+            prompt,
+        )
 
     async def test_agent_output_is_returned(self):
         agent = FakeAgent(
             output=(
-                "1. TEST-CULTIVAR-ALPHA\n"
-                "2. TEST-CULTIVAR-BETA"
+                "1. TEST-CULTIVAR-ALPHA [1]\n"
+                "2. TEST-CULTIVAR-BETA [2]"
             )
         )
 
@@ -200,17 +206,21 @@ class AgentSynthesisEvidenceTests(
             agent=agent,
         )
 
-        self.assertEqual(
+        self.assertIn(
+            "1. TEST-CULTIVAR-ALPHA [1]",
             answer,
-            (
-                "1. TEST-CULTIVAR-ALPHA\n"
-                "2. TEST-CULTIVAR-BETA"
-            ),
         )
+        self.assertIn(
+            "2. TEST-CULTIVAR-BETA [2]",
+            answer,
+        )
+        self.assertIn("Sources:", answer)
+        self.assertIn("[1] Evidence One", answer)
+        self.assertIn("[2] Evidence Two", answer)
 
     async def test_output_is_trimmed(self):
         agent = FakeAgent(
-            output="  Evidence-backed answer.  "
+            output="  Evidence-backed answer [1].  "
         )
 
         answer = await synthesize_answer(
@@ -219,9 +229,14 @@ class AgentSynthesisEvidenceTests(
             agent=agent,
         )
 
-        self.assertEqual(
+        self.assertTrue(
+            answer.startswith(
+                "Evidence-backed answer [1].\n\nSources:\n"
+            )
+        )
+        self.assertNotIn(
+            "  Evidence-backed answer",
             answer,
-            "Evidence-backed answer.",
         )
 
 
@@ -281,8 +296,8 @@ class AgentSynthesisOutputValidationTests(
             outputs=[
                 "I cannot access the internet right now.",
                 (
-                    "1. TEST-CULTIVAR-ALPHA\n"
-                    "2. TEST-CULTIVAR-BETA"
+                    "1. TEST-CULTIVAR-ALPHA [1]\n"
+                    "2. TEST-CULTIVAR-BETA [2]"
                 ),
             ]
         )
@@ -293,13 +308,15 @@ class AgentSynthesisOutputValidationTests(
             agent=agent,
         )
 
-        self.assertEqual(
+        self.assertIn(
+            "1. TEST-CULTIVAR-ALPHA [1]",
             answer,
-            (
-                "1. TEST-CULTIVAR-ALPHA\n"
-                "2. TEST-CULTIVAR-BETA"
-            ),
         )
+        self.assertIn(
+            "2. TEST-CULTIVAR-BETA [2]",
+            answer,
+        )
+        self.assertIn("Sources:", answer)
 
         self.assertEqual(len(agent.prompts), 2)
         self.assertIn(
@@ -337,7 +354,7 @@ class AgentSynthesisOutputValidationTests(
 
     async def test_valid_first_answer_is_not_retried(self):
         agent = FakeAgent(
-            output="Evidence-backed answer."
+            output="Evidence-backed answer [1]."
         )
 
         answer = await synthesize_answer(
@@ -346,8 +363,141 @@ class AgentSynthesisOutputValidationTests(
             agent=agent,
         )
 
-        self.assertEqual(
+        self.assertTrue(
+            answer.startswith(
+                "Evidence-backed answer [1].\n\nSources:\n"
+            )
+        )
+        self.assertIn(
+            "[1] Evidence One",
             answer,
-            "Evidence-backed answer.",
         )
         self.assertEqual(len(agent.prompts), 1)
+
+
+class AgentSynthesisEvidenceFidelityTests(
+    unittest.IsolatedAsyncioTestCase
+):
+    async def test_missing_citation_is_corrected_once(self):
+        agent = FakeAgent(
+            outputs=[
+                "TEST-CULTIVAR-ALPHA is supported.",
+                "TEST-CULTIVAR-ALPHA is supported [1].",
+            ]
+        )
+
+        answer = await synthesize_answer(
+            "Give me the supported cultivar.",
+            web_evidence(),
+            agent=agent,
+        )
+
+        self.assertEqual(len(agent.prompts), 2)
+        self.assertIn(
+            "CORRECTION REQUIRED:",
+            agent.prompts[1],
+        )
+        self.assertIn(
+            "cite factual claims inline",
+            agent.prompts[1],
+        )
+
+        self.assertIn(
+            "TEST-CULTIVAR-ALPHA is supported [1].",
+            answer,
+        )
+        self.assertIn("Sources:", answer)
+        self.assertIn(
+            "[1] Evidence One",
+            answer,
+        )
+        self.assertIn(
+            "[2] Evidence Two",
+            answer,
+        )
+
+    async def test_invalid_citation_twice_fails_closed(self):
+        from app.agent_output_validator import (
+            AgentOutputValidationError,
+        )
+
+        agent = FakeAgent(
+            outputs=[
+                "Unsupported source reference [99].",
+                "Still using unsupported source [99].",
+            ]
+        )
+
+        with self.assertRaisesRegex(
+            AgentOutputValidationError,
+            "after one correction attempt",
+        ):
+            await synthesize_answer(
+                "Answer from the evidence.",
+                web_evidence(),
+                agent=agent,
+            )
+
+        self.assertEqual(len(agent.prompts), 2)
+
+    async def test_numbered_evidence_reaches_agent(self):
+        agent = FakeAgent(
+            output="Supported by the first source [1]."
+        )
+
+        await synthesize_answer(
+            "Answer this.",
+            web_evidence(),
+            agent=agent,
+        )
+
+        prompt = agent.prompts[0]
+
+        self.assertIn(
+            "WEB SEARCH EVIDENCE:",
+            prompt,
+        )
+        self.assertIn(
+            "WEB SOURCE [1]",
+            prompt,
+        )
+        self.assertIn(
+            "WEB SOURCE [2]",
+            prompt,
+        )
+        self.assertIn(
+            "title: Evidence One",
+            prompt,
+        )
+        self.assertNotIn(
+            '"retrieval_type": "web_search"',
+            prompt,
+        )
+
+    async def test_model_authored_sources_block_is_retried(self):
+        agent = FakeAgent(
+            outputs=[
+                (
+                    "Supported fact [1].\n\n"
+                    "Sources:\n"
+                    "[1] Invented presentation"
+                ),
+                "Supported fact [1].",
+            ]
+        )
+
+        answer = await synthesize_answer(
+            "Answer this.",
+            web_evidence(),
+            agent=agent,
+        )
+
+        self.assertEqual(len(agent.prompts), 2)
+        self.assertEqual(
+            answer.count("Sources:"),
+            1,
+        )
+        self.assertIn(
+            "[1] Evidence One",
+            answer,
+        )

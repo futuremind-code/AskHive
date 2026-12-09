@@ -16,6 +16,12 @@ from app.agent_output_validator import (
     AgentOutputValidationError,
     validate_agent_output,
 )
+from app.agent_evidence_fidelity import (
+    EvidenceFidelityError,
+    finalize_web_answer,
+    format_numbered_web_evidence,
+    validate_web_citations,
+)
 
 
 SYNTHESIS_INSTRUCTIONS = """
@@ -38,6 +44,11 @@ Rules:
 - If the evidence is insufficient, say specifically what the evidence
   does not establish.
 - Keep source attribution consistent with the supplied evidence.
+- For web-search evidence, cite factual claims inline using the numbered
+  markers exactly as [1], [2], and so on.
+- Use only source numbers that appear in the supplied evidence.
+- Do not create a Sources section yourself. The system adds it
+  deterministically after validation.
 """.strip()
 
 
@@ -88,17 +99,24 @@ async def synthesize_answer(
 
     active_agent = agent or build_synthesis_agent()
 
-    evidence_json = json.dumps(
-        evidence,
-        ensure_ascii=False,
-        indent=2,
-    )
+    if evidence.get("retrieval_type") == "web_search":
+        evidence_text = format_numbered_web_evidence(
+            evidence
+        )
+    else:
+        evidence_text = (
+            "RETRIEVED EVIDENCE:\n"
+            + json.dumps(
+                evidence,
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
 
     prompt = (
         "USER REQUEST:\n"
         f"{message.strip()}\n\n"
-        "RETRIEVED EVIDENCE:\n"
-        f"{evidence_json}"
+        f"{evidence_text}"
     )
 
     result = await active_agent.run(prompt)
@@ -109,11 +127,26 @@ async def synthesize_answer(
         raise ValueError("Synthesis returned an empty answer.")
 
     try:
-        return validate_agent_output(
+        validated = validate_agent_output(
             answer,
             evidence,
         )
-    except AgentOutputValidationError as first_error:
+
+        if evidence.get("retrieval_type") == "web_search":
+            validate_web_citations(
+                validated,
+                evidence,
+            )
+            return finalize_web_answer(
+                validated,
+                evidence,
+            )
+
+        return validated
+    except (
+        AgentOutputValidationError,
+        EvidenceFidelityError,
+    ) as first_error:
         retry_prompt = (
             f"{prompt}\n\n"
             "CORRECTION REQUIRED:\n"
@@ -121,7 +154,10 @@ async def synthesize_answer(
             "The supplied web evidence was retrieved successfully. "
             "Do not claim that web or internet access is unavailable. "
             "Answer the user's requested deliverable directly using "
-            "only the supplied evidence."
+            "only the supplied evidence. "
+            "For web evidence, cite factual claims inline using only "
+            "the supplied numbered markers such as [1] or [2]. "
+            "Do not create a Sources section."
         )
 
         retry_result = await active_agent.run(retry_prompt)
@@ -133,11 +169,26 @@ async def synthesize_answer(
             ) from first_error
 
         try:
-            return validate_agent_output(
+            validated = validate_agent_output(
                 retry_answer,
                 evidence,
             )
-        except AgentOutputValidationError as retry_error:
+
+            if evidence.get("retrieval_type") == "web_search":
+                validate_web_citations(
+                    validated,
+                    evidence,
+                )
+                return finalize_web_answer(
+                    validated,
+                    evidence,
+                )
+
+            return validated
+        except (
+            AgentOutputValidationError,
+            EvidenceFidelityError,
+        ) as retry_error:
             raise AgentOutputValidationError(
                 "Synthesis failed deterministic validation "
                 "after one correction attempt."
