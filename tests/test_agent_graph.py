@@ -291,9 +291,24 @@ class AgentGraphSynthesisTests(unittest.IsolatedAsyncioTestCase):
             ],
         )
         self.assertEqual(captured["message"], question)
-        self.assertIs(
+        self.assertIsNot(
             captured["evidence"],
             expected_evidence,
+        )
+        self.assertEqual(
+            captured["evidence"]["results"],
+            expected_evidence["results"],
+        )
+        self.assertTrue(
+            captured["evidence"]["source_quality_applied"]
+        )
+        self.assertEqual(
+            captured["evidence"]["source_count_before_quality"],
+            1,
+        )
+        self.assertEqual(
+            captured["evidence"]["source_count_after_quality"],
+            1,
         )
         self.assertEqual(
             state.answer,
@@ -361,4 +376,131 @@ class AgentGraphHiveProtocolPrecedenceTests(unittest.TestCase):
         self.assertEqual(
             result.route,
             Route.HIVE,
+        )
+
+class AgentGraphSourceQualityTests(
+    unittest.IsolatedAsyncioTestCase
+):
+    async def test_blocked_social_source_never_reaches_synthesis(self):
+        from app.agent_graph import GraphState, build_routing_graph
+
+        captured = {}
+
+        def fake_web_search(query, *, max_results=5):
+            return {
+                "source": "Tavily web search",
+                "retrieval_type": "web_search",
+                "query": query,
+                "results": [
+                    {
+                        "title": "Social post",
+                        "url": "https://facebook.com/example",
+                        "content": "Weak social evidence.",
+                        "score": 0.99,
+                    },
+                    {
+                        "title": "NASA release",
+                        "url": "https://nasa.gov/example",
+                        "content": "Primary NASA evidence.",
+                        "score": 0.70,
+                    },
+                ],
+            }
+
+        async def fake_synthesizer(message, evidence):
+            captured["evidence"] = evidence
+            return "NASA evidence [1]."
+
+        graph = build_routing_graph(
+            web_search=fake_web_search,
+            synthesizer=fake_synthesizer,
+        )
+        state = GraphState()
+
+        await graph.run(
+            inputs="What's the latest space news?",
+            state=state,
+        )
+
+        results = captured["evidence"]["results"]
+
+        self.assertEqual(len(results), 1)
+        self.assertEqual(
+            results[0]["title"],
+            "NASA release",
+        )
+        self.assertNotIn(
+            "facebook.com",
+            results[0]["url"],
+        )
+
+        self.assertEqual(
+            state.path,
+            [
+                "classify",
+                "web_retrieval",
+                "evidence_gate",
+                "synthesis_ready",
+            ],
+        )
+
+    async def test_quality_ranking_reorders_before_synthesis(self):
+        from app.agent_graph import GraphState, build_routing_graph
+
+        captured = {}
+
+        def fake_web_search(query, *, max_results=5):
+            return {
+                "source": "Tavily web search",
+                "retrieval_type": "web_search",
+                "query": query,
+                "results": [
+                    {
+                        "title": "Wikipedia",
+                        "url": "https://en.wikipedia.org/wiki/Space",
+                        "content": "General evidence.",
+                        "score": 0.95,
+                    },
+                    {
+                        "title": "NASA",
+                        "url": "https://nasa.gov/news",
+                        "content": "Primary evidence.",
+                        "score": 0.60,
+                    },
+                    {
+                        "title": "Britannica",
+                        "url": "https://britannica.com/space",
+                        "content": "Institutional evidence.",
+                        "score": 0.80,
+                    },
+                ],
+            }
+
+        async def fake_synthesizer(message, evidence):
+            captured["evidence"] = evidence
+            return "Grounded answer [1]."
+
+        graph = build_routing_graph(
+            web_search=fake_web_search,
+            synthesizer=fake_synthesizer,
+        )
+        state = GraphState()
+
+        await graph.run(
+            inputs="What's the latest space news?",
+            state=state,
+        )
+
+        titles = [
+            item["title"]
+            for item in captured["evidence"]["results"]
+        ]
+
+        self.assertEqual(
+            titles,
+            [
+                "NASA",
+                "Britannica",
+                "Wikipedia",
+            ],
         )

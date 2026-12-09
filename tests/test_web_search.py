@@ -79,6 +79,7 @@ class WebSearchTests(unittest.TestCase):
                 "url": "https://example.com/one",
                 "content": "First relevant passage.",
                 "published_date": "Mon, 07 Dec 2026 12:00:00 GMT",
+                "score": 0.91,
             },
         )
 

@@ -72,6 +72,7 @@ def route_question(message: str) -> RouteDecision:
 from pydantic import BaseModel
 from pydantic_graph import GraphBuilder, StepContext
 from app.web_search import search_web
+from app.web_source_quality import apply_web_source_quality
 from app.agent_synthesis import synthesize_answer
 
 
@@ -124,6 +125,11 @@ def build_routing_graph(
 
         evidence = web_search(
             ctx.state.message,
+            max_results=5,
+        )
+
+        evidence = apply_web_source_quality(
+            evidence,
             max_results=5,
         )
 

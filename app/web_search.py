@@ -136,6 +136,14 @@ def search_web(
             "content": content[:MAX_CONTENT_CHARS],
         }
 
+        score = item.get("score")
+
+        if (
+            isinstance(score, (int, float))
+            and not isinstance(score, bool)
+        ):
+            normalized_result["score"] = float(score)
+
         published_date = _clean_text(
             item.get("published_date")
         )
