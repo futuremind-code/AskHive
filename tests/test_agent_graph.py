@@ -65,8 +65,12 @@ class AgentGraphTraversalTests(unittest.IsolatedAsyncioTestCase):
                 ],
             }
 
+        async def fake_synthesizer(message, evidence):
+            return "OFFLINE SYNTHESIS"
+
         graph = build_routing_graph(
             web_search=fake_web_search,
+            synthesizer=fake_synthesizer,
         )
         state = GraphState()
 
@@ -147,8 +151,12 @@ class AgentGraphWebRetrievalTests(unittest.IsolatedAsyncioTestCase):
                 ],
             }
 
+        async def fake_synthesizer(message, evidence):
+            return "AIRY CULTIVAR SYNTHESIS"
+
         graph = build_routing_graph(
             web_search=fake_web_search,
+            synthesizer=fake_synthesizer,
         )
         state = GraphState()
 
@@ -228,3 +236,107 @@ class AgentGraphEvidenceTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AgentGraphSynthesisTests(unittest.IsolatedAsyncioTestCase):
+    async def test_synthesis_receives_exact_web_evidence(self):
+        from app.agent_graph import GraphState, build_routing_graph
+
+        captured = {}
+
+        expected_evidence = {
+            "source": "Tavily web search",
+            "retrieval_type": "web_search",
+            "query": "airy cultivar evidence",
+            "results": [
+                {
+                    "title": "Evidence source",
+                    "url": "https://example.com/evidence",
+                    "content": "TEST-CULTIVAR-ALPHA has airy flowers.",
+                }
+            ],
+        }
+
+        def fake_web_search(query, *, max_results=5):
+            return expected_evidence
+
+        async def fake_synthesizer(message, evidence):
+            captured["message"] = message
+            captured["evidence"] = evidence
+            return "TEST-CULTIVAR-ALPHA"
+
+        graph = build_routing_graph(
+            web_search=fake_web_search,
+            synthesizer=fake_synthesizer,
+        )
+        state = GraphState()
+
+        question = (
+            "Give me a list of cannabis cultivars "
+            "known for airy buds."
+        )
+
+        await graph.run(
+            inputs=question,
+            state=state,
+        )
+
+        self.assertEqual(
+            state.path,
+            [
+                "classify",
+                "web_retrieval",
+                "evidence_gate",
+                "synthesis_ready",
+            ],
+        )
+        self.assertEqual(captured["message"], question)
+        self.assertIs(
+            captured["evidence"],
+            expected_evidence,
+        )
+        self.assertEqual(
+            state.answer,
+            "TEST-CULTIVAR-ALPHA",
+        )
+
+    async def test_empty_evidence_never_calls_synthesizer(self):
+        from app.agent_graph import GraphState, build_routing_graph
+
+        synthesis_called = False
+
+        def empty_web_search(query, *, max_results=5):
+            return {
+                "source": "Tavily web search",
+                "retrieval_type": "web_search",
+                "query": query,
+                "results": [],
+            }
+
+        async def forbidden_synthesizer(message, evidence):
+            nonlocal synthesis_called
+            synthesis_called = True
+            return "SHOULD NOT RUN"
+
+        graph = build_routing_graph(
+            web_search=empty_web_search,
+            synthesizer=forbidden_synthesizer,
+        )
+        state = GraphState()
+
+        await graph.run(
+            inputs="What's the latest AI news?",
+            state=state,
+        )
+
+        self.assertFalse(synthesis_called)
+        self.assertIsNone(state.answer)
+        self.assertEqual(
+            state.path,
+            [
+                "classify",
+                "web_retrieval",
+                "evidence_gate",
+                "no_evidence",
+            ],
+        )

@@ -1,0 +1,353 @@
+import unittest
+
+from app.agent_synthesis import (
+    SYNTHESIS_INSTRUCTIONS,
+    synthesize_answer,
+)
+
+
+class FakeResult:
+    def __init__(self, output):
+        self.output = output
+
+
+class FakeAgent:
+    def __init__(
+        self,
+        output="SYNTHESIZED ANSWER",
+        outputs=None,
+    ):
+        self.output = output
+        self.outputs = list(outputs or [])
+        self.prompts = []
+
+    async def run(self, prompt):
+        self.prompts.append(prompt)
+
+        if self.outputs:
+            output = self.outputs.pop(0)
+        else:
+            output = self.output
+
+        return FakeResult(output)
+
+
+def web_evidence():
+    return {
+        "source": "Tavily web search",
+        "retrieval_type": "web_search",
+        "query": "airy cannabis cultivars",
+        "results": [
+            {
+                "title": "Evidence One",
+                "url": "https://example.com/one",
+                "content": (
+                    "TEST-CULTIVAR-ALPHA has naturally "
+                    "loose, airy flowers."
+                ),
+            },
+            {
+                "title": "Evidence Two",
+                "url": "https://example.com/two",
+                "content": (
+                    "TEST-CULTIVAR-BETA has an open "
+                    "flower structure."
+                ),
+            },
+        ],
+    }
+
+
+class AgentSynthesisValidationTests(
+    unittest.IsolatedAsyncioTestCase
+):
+    async def test_empty_message_is_rejected(self):
+        agent = FakeAgent()
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "Message cannot be empty",
+        ):
+            await synthesize_answer(
+                "   ",
+                web_evidence(),
+                agent=agent,
+            )
+
+        self.assertEqual(agent.prompts, [])
+
+    async def test_non_dictionary_evidence_is_rejected(self):
+        agent = FakeAgent()
+
+        with self.assertRaisesRegex(
+            TypeError,
+            "Evidence must be a dictionary",
+        ):
+            await synthesize_answer(
+                "Give me a list.",
+                [],
+                agent=agent,
+            )
+
+        self.assertEqual(agent.prompts, [])
+
+    async def test_empty_web_results_are_rejected(self):
+        agent = FakeAgent()
+
+        evidence = {
+            "source": "Tavily web search",
+            "retrieval_type": "web_search",
+            "query": "latest example",
+            "results": [],
+        }
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "non-empty web evidence",
+        ):
+            await synthesize_answer(
+                "What is the latest example?",
+                evidence,
+                agent=agent,
+            )
+
+        self.assertEqual(agent.prompts, [])
+
+    async def test_missing_web_results_are_rejected(self):
+        agent = FakeAgent()
+
+        evidence = {
+            "source": "Tavily web search",
+            "retrieval_type": "web_search",
+            "query": "latest example",
+        }
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "non-empty web evidence",
+        ):
+            await synthesize_answer(
+                "What is the latest example?",
+                evidence,
+                agent=agent,
+            )
+
+        self.assertEqual(agent.prompts, [])
+
+    async def test_empty_synthesis_output_is_rejected(self):
+        agent = FakeAgent(output="   ")
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "empty answer",
+        ):
+            await synthesize_answer(
+                "Give me a list.",
+                web_evidence(),
+                agent=agent,
+            )
+
+
+class AgentSynthesisEvidenceTests(
+    unittest.IsolatedAsyncioTestCase
+):
+    async def test_exact_user_request_is_sent_to_agent(self):
+        agent = FakeAgent()
+        question = (
+            "Give me a list of cultivars known for airy buds."
+        )
+
+        await synthesize_answer(
+            question,
+            web_evidence(),
+            agent=agent,
+        )
+
+        self.assertEqual(len(agent.prompts), 1)
+        self.assertIn(
+            f"USER REQUEST:\n{question}",
+            agent.prompts[0],
+        )
+
+    async def test_supplied_evidence_is_sent_to_agent(self):
+        agent = FakeAgent()
+
+        await synthesize_answer(
+            "Give me a list.",
+            web_evidence(),
+            agent=agent,
+        )
+
+        prompt = agent.prompts[0]
+
+        self.assertIn("RETRIEVED EVIDENCE:", prompt)
+        self.assertIn("TEST-CULTIVAR-ALPHA", prompt)
+        self.assertIn("TEST-CULTIVAR-BETA", prompt)
+        self.assertIn("https://example.com/one", prompt)
+        self.assertIn("https://example.com/two", prompt)
+
+    async def test_agent_output_is_returned(self):
+        agent = FakeAgent(
+            output=(
+                "1. TEST-CULTIVAR-ALPHA\n"
+                "2. TEST-CULTIVAR-BETA"
+            )
+        )
+
+        answer = await synthesize_answer(
+            "Give me a list.",
+            web_evidence(),
+            agent=agent,
+        )
+
+        self.assertEqual(
+            answer,
+            (
+                "1. TEST-CULTIVAR-ALPHA\n"
+                "2. TEST-CULTIVAR-BETA"
+            ),
+        )
+
+    async def test_output_is_trimmed(self):
+        agent = FakeAgent(
+            output="  Evidence-backed answer.  "
+        )
+
+        answer = await synthesize_answer(
+            "Answer this.",
+            web_evidence(),
+            agent=agent,
+        )
+
+        self.assertEqual(
+            answer,
+            "Evidence-backed answer.",
+        )
+
+
+class AgentSynthesisContractTests(unittest.TestCase):
+    def test_contract_forbids_false_web_access_claim(self):
+        lowered = SYNTHESIS_INSTRUCTIONS.lower()
+
+        self.assertIn(
+            "never claim that you cannot access the internet",
+            lowered,
+        )
+        self.assertIn(
+            "web-search evidence was supplied",
+            lowered,
+        )
+
+    def test_contract_requires_requested_list(self):
+        lowered = SYNTHESIS_INSTRUCTIONS.lower()
+
+        self.assertIn(
+            "if the user requests a list",
+            lowered,
+        )
+        self.assertIn(
+            "provide the requested list",
+            lowered,
+        )
+
+    def test_contract_forbids_model_memory_substitution(self):
+        lowered = SYNTHESIS_INSTRUCTIONS.lower()
+
+        self.assertIn(
+            "do not silently replace missing evidence "
+            "with model memory",
+            lowered,
+        )
+
+    def test_contract_forbids_unsupported_facts(self):
+        lowered = SYNTHESIS_INSTRUCTIONS.lower()
+
+        self.assertIn(
+            "do not invent facts that are absent "
+            "from the supplied evidence",
+            lowered,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class AgentSynthesisOutputValidationTests(
+    unittest.IsolatedAsyncioTestCase
+):
+    async def test_false_internet_denial_is_corrected_once(self):
+        agent = FakeAgent(
+            outputs=[
+                "I cannot access the internet right now.",
+                (
+                    "1. TEST-CULTIVAR-ALPHA\n"
+                    "2. TEST-CULTIVAR-BETA"
+                ),
+            ]
+        )
+
+        answer = await synthesize_answer(
+            "Give me a list of cultivars known for airy buds.",
+            web_evidence(),
+            agent=agent,
+        )
+
+        self.assertEqual(
+            answer,
+            (
+                "1. TEST-CULTIVAR-ALPHA\n"
+                "2. TEST-CULTIVAR-BETA"
+            ),
+        )
+
+        self.assertEqual(len(agent.prompts), 2)
+        self.assertIn(
+            "CORRECTION REQUIRED:",
+            agent.prompts[1],
+        )
+        self.assertIn(
+            "web evidence was retrieved successfully",
+            agent.prompts[1],
+        )
+
+    async def test_second_invalid_answer_is_rejected(self):
+        from app.agent_output_validator import (
+            AgentOutputValidationError,
+        )
+
+        agent = FakeAgent(
+            outputs=[
+                "I cannot access the internet right now.",
+                "I still can't search the web.",
+            ]
+        )
+
+        with self.assertRaisesRegex(
+            AgentOutputValidationError,
+            "after one correction attempt",
+        ):
+            await synthesize_answer(
+                "Give me the latest information.",
+                web_evidence(),
+                agent=agent,
+            )
+
+        self.assertEqual(len(agent.prompts), 2)
+
+    async def test_valid_first_answer_is_not_retried(self):
+        agent = FakeAgent(
+            output="Evidence-backed answer."
+        )
+
+        answer = await synthesize_answer(
+            "Answer this.",
+            web_evidence(),
+            agent=agent,
+        )
+
+        self.assertEqual(
+            answer,
+            "Evidence-backed answer.",
+        )
+        self.assertEqual(len(agent.prompts), 1)

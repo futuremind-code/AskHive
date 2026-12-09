@@ -72,6 +72,7 @@ def route_question(message: str) -> RouteDecision:
 from pydantic import BaseModel
 from pydantic_graph import GraphBuilder, StepContext
 from app.web_search import search_web
+from app.agent_synthesis import synthesize_answer
 
 
 class GraphState(BaseModel):
@@ -79,11 +80,13 @@ class GraphState(BaseModel):
     route: Route | None = None
     evidence_ready: bool = False
     evidence: dict[str, Any] | None = None
+    answer: str | None = None
     path: list[str] = []
 
 
 def build_routing_graph(
     web_search: Callable[..., dict[str, Any]] = search_web,
+    synthesizer: Callable[..., Any] = synthesize_answer,
 ):
     from typing import Literal
     from pydantic_graph import TypeExpression
@@ -147,6 +150,18 @@ def build_routing_graph(
         ctx: StepContext[GraphState, None, object],
     ) -> GraphState:
         ctx.state.path.append("synthesis_ready")
+
+        if ctx.state.evidence is None:
+            raise ValueError(
+                "Synthesis requires evidence."
+            )
+
+        answer = await synthesizer(
+            ctx.state.message,
+            ctx.state.evidence,
+        )
+
+        ctx.state.answer = answer
         return ctx.state
 
     @graph.step
