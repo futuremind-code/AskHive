@@ -164,7 +164,7 @@ class WebSearchTests(unittest.TestCase):
         self.assertEqual(body["topic"], "general")
         self.assertFalse(body["include_published_date"])
 
-    def test_result_limit_is_clamped_to_five(self):
+    def test_result_limit_is_clamped_to_ten(self):
         payload = {"results": []}
 
         with (
@@ -182,7 +182,7 @@ class WebSearchTests(unittest.TestCase):
         request = urlopen.call_args.args[0]
         body = json.loads(request.data.decode("utf-8"))
 
-        self.assertEqual(body["max_results"], 5)
+        self.assertEqual(body["max_results"], 10)
 
     def test_missing_key_fails_closed(self):
         with patch.dict(os.environ, {}, clear=True):

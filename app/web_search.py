@@ -9,7 +9,7 @@ import urllib.request
 
 TAVILY_SEARCH_URL = "https://api.tavily.com/search"
 DEFAULT_TIMEOUT = 15
-MAX_RESULTS = 5
+MAX_RESULTS = 10
 MAX_CONTENT_CHARS = 1200
 
 NEWS_QUERY_PATTERN = re.compile(

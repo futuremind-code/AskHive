@@ -182,7 +182,7 @@ class AgentGraphWebRetrievalTests(unittest.IsolatedAsyncioTestCase):
                 "known for airy buds."
             ),
         )
-        self.assertEqual(calls[0]["max_results"], 5)
+        self.assertEqual(calls[0]["max_results"], 10)
 
         self.assertTrue(state.evidence_ready)
         self.assertIsNotNone(state.evidence)

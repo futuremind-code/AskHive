@@ -125,7 +125,7 @@ def build_routing_graph(
 
         evidence = web_search(
             ctx.state.message,
-            max_results=5,
+            max_results=10,
         )
 
         evidence = apply_web_source_quality(

@@ -288,3 +288,61 @@ class EmptyEvidencePolicyTests(unittest.TestCase):
         self.assertTrue(
             filtered["source_quality_applied"]
         )
+
+
+class CandidatePoolTests(unittest.TestCase):
+    def test_ten_candidates_are_reduced_to_best_five(self):
+        results = [
+            {
+                "title": f"General {index}",
+                "url": f"https://example{index}.com/article",
+                "score": 0.90 - (index * 0.01),
+            }
+            for index in range(8)
+        ]
+
+        results.extend(
+            [
+                {
+                    "title": "NASA Primary",
+                    "url": "https://nasa.gov/primary",
+                    "score": 0.50,
+                },
+                {
+                    "title": "University Research",
+                    "url": "https://example.edu/research",
+                    "score": 0.55,
+                },
+            ]
+        )
+
+        filtered = apply_web_source_quality(
+            evidence_with(results),
+            max_results=5,
+        )
+
+        self.assertEqual(
+            filtered["source_count_before_quality"],
+            10,
+        )
+        self.assertEqual(
+            filtered["source_count_after_quality"],
+            5,
+        )
+        self.assertEqual(
+            len(filtered["results"]),
+            5,
+        )
+
+        titles = [
+            item["title"]
+            for item in filtered["results"]
+        ]
+
+        self.assertEqual(
+            titles[:2],
+            [
+                "NASA Primary",
+                "University Research",
+            ],
+        )
