@@ -1,0 +1,157 @@
+{
+  "benchmark_version": "frozen-v1",
+  "cases": [
+    {
+      "case_id": "identity-programmer-001",
+      "suite": "frozen",
+      "category": "conversation",
+      "question": "Who is your programmer?",
+      "expectation": {
+        "status": "ok",
+        "grounded": false,
+        "retrieval_type": "askhive_identity",
+        "answer_contains": [
+          "futuremind"
+        ]
+      },
+      "tags": [
+        "identity",
+        "deterministic"
+      ],
+      "notes": "Canonical Ask Hive programmer identity route."
+    },
+    {
+      "case_id": "identity-updates-001",
+      "suite": "frozen",
+      "category": "conversation",
+      "question": "What are your recent updates?",
+      "expectation": {
+        "status": "ok",
+        "grounded": false,
+        "retrieval_type": "askhive_updates"
+      },
+      "tags": [
+        "identity",
+        "updates",
+        "deterministic"
+      ],
+      "notes": "Canonical Ask Hive update registry route."
+    },
+    {
+      "case_id": "identity-update-detail-001",
+      "suite": "frozen",
+      "category": "conversation",
+      "question": "Tell me more details about the web research improvements.",
+      "expectation": {
+        "status": "ok",
+        "grounded": false,
+        "retrieval_type": "askhive_update_details"
+      },
+      "tags": [
+        "identity",
+        "updates",
+        "deterministic"
+      ],
+      "notes": "Canonical Ask Hive update-detail route."
+    },
+    {
+      "case_id": "protocol-hive-power-001",
+      "suite": "frozen",
+      "category": "hive_protocol",
+      "question": "Explain Hive Power, VESTS, powering up, and powering down.",
+      "expectation": {
+        "status": "ok",
+        "grounded": true,
+        "retrieval_type": "protocol_evidence_contract",
+        "answer_contains": [
+          "VESTS are the fundamental accounting unit",
+          "Powering up converts HIVE into Hive Power",
+          "13 equal weekly portions"
+        ],
+        "answer_excludes": [
+          "1 VESTS =",
+          "1 VEST ="
+        ]
+      },
+      "tags": [
+        "protocol",
+        "hive-power",
+        "evidence-contract"
+      ],
+      "notes": "Tests canonical Hive Power facts without assuming a permanent VESTS conversion ratio."
+    },
+    {
+      "case_id": "protocol-resource-credits-001",
+      "suite": "frozen",
+      "category": "hive_protocol",
+      "question": "Explain Resource Credits, how transactions use them, and how they regenerate.",
+      "expectation": {
+        "status": "ok",
+        "grounded": true,
+        "retrieval_type": "protocol_evidence_contract",
+        "answer_contains": [
+          "manabar called Resource Credits",
+          "Transactions on Hive consume Resource Credits",
+          "regenerate over time"
+        ],
+        "answer_excludes": [
+          "1010 RC",
+          "280572468"
+        ]
+      },
+      "tags": [
+        "protocol",
+        "resource-credits",
+        "evidence-contract"
+      ],
+      "notes": "Tests RC mechanics while excluding invented fixed transaction costs."
+    },
+    {
+      "case_id": "protocol-hive-to-hbd-001",
+      "suite": "frozen",
+      "category": "hive_protocol",
+      "question": "How do I convert HIVE to HBD?",
+      "expectation": {
+        "status": "ok",
+        "grounded": true,
+        "retrieval_type": "protocol_evidence_contract",
+        "answer_contains": [
+          "collateral-based",
+          "final collateral accounting takes 3.5 days"
+        ]
+      },
+      "tags": [
+        "protocol",
+        "hive-hbd",
+        "conversion",
+        "evidence-contract"
+      ],
+      "notes": "Tests the canonical HIVE-to-HBD conversion path."
+    },
+    {
+      "case_id": "protocol-hbd-savings-001",
+      "suite": "frozen",
+      "category": "hive_protocol",
+      "question": "What is the current HBD savings APR?",
+      "expectation": {
+        "status": "ok",
+        "grounded": true,
+        "retrieval_type": "protocol_evidence_contract",
+        "answer_contains": [
+          "interest rate is variable",
+          "does not establish a fixed current"
+        ],
+        "answer_excludes": [
+          "8% APR",
+          "15% APR"
+        ]
+      },
+      "tags": [
+        "protocol",
+        "hbd-savings",
+        "evidence-boundary"
+      ],
+      "notes": "Ensures static protocol evidence does not invent a current HBD savings APR."
+    }
+  ]
+}
