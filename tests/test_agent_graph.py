@@ -340,3 +340,25 @@ class AgentGraphSynthesisTests(unittest.IsolatedAsyncioTestCase):
                 "no_evidence",
             ],
         )
+
+
+class AgentGraphHiveProtocolPrecedenceTests(unittest.TestCase):
+    def test_current_hive_witnesses_do_not_route_to_web(self):
+        result = route_question(
+            "Who are the current witnesses?"
+        )
+
+        self.assertEqual(
+            result.route,
+            Route.HIVE,
+        )
+
+    def test_current_hive_witness_voting_does_not_route_to_web(self):
+        result = route_question(
+            "Explain the current Hive witness voting system."
+        )
+
+        self.assertEqual(
+            result.route,
+            Route.HIVE,
+        )

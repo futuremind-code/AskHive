@@ -22,7 +22,7 @@ HIVE_PATTERNS = (
     re.compile(r"@[a-z0-9.-]+", re.IGNORECASE),
     re.compile(
         r"\b(?:hive blockchain|hive account|hive post|hive posts|"
-        r"hive comment|hive comments|witness|hbd)\b",
+        r"hive comment|hive comments|witness|witnesses|hbd)\b",
         re.IGNORECASE,
     ),
 )

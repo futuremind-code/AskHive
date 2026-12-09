@@ -8,6 +8,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.abuse_protection import protect_chat_requests
+from app.agent_graph import Route, route_question
+from app.agent_graph_sync import run_web_graph_sync
 from app.comment_search import fetch_account_comments
 from app.comment_presenter import present_recent_comments
 from app.corpus_analyzer import (
@@ -823,10 +825,15 @@ def answer_question(
                 account=username,
             )
         else:
-            result = _tool_agent.answer(
-                message,
-                history=history,
-            )
+            route = route_question(message)
+
+            if route.route == Route.WEB_SEARCH:
+                result = run_web_graph_sync(message)
+            else:
+                result = _tool_agent.answer(
+                    message,
+                    history=history,
+                )
     except HiveUnavailable:
         return {
             "status": "error",
