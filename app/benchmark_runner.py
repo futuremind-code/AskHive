@@ -7,10 +7,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app.benchmark_contract import (
+    BENCHMARK_SCHEMA_VERSION,
     BenchmarkCase,
     BenchmarkResult,
 )
 from app.benchmark_evaluator import evaluate_response
+from app.benchmark_summary import (
+    BenchmarkSummary,
+    summarize_results,
+)
 
 
 SUITE_KEYS = frozenset({
@@ -23,6 +28,32 @@ SUITE_KEYS = frozenset({
 class BenchmarkSuite:
     benchmark_version: str
     cases: tuple[BenchmarkCase, ...]
+
+
+@dataclass(frozen=True)
+class BenchmarkRunReport:
+    run_id: str
+    benchmark_version: str
+    schema_version: int
+    git_commit: str
+    model_identifier: str
+    started_at: str
+    finished_at: str
+    results: tuple[BenchmarkResult, ...]
+    summary: BenchmarkSummary
+
+    @property
+    def case_count(self):
+        return len(self.results)
+
+    def __len__(self):
+        return len(self.results)
+
+    def __iter__(self):
+        return iter(self.results)
+
+    def __getitem__(self, index):
+        return self.results[index]
 
 
 def load_benchmark_suite(path):
@@ -118,6 +149,9 @@ class BenchmarkRunner:
         answer_engine,
         evaluator=evaluate_response,
         clock=time.monotonic,
+        git_commit_provider=lambda: "unknown",
+        model_identifier_provider=lambda: "unknown",
+        timestamp_provider=lambda: "unknown",
     ):
         if not callable(answer_engine):
             raise ValueError(
@@ -134,9 +168,45 @@ class BenchmarkRunner:
                 "Benchmark clock must be callable."
             )
 
+        if not callable(git_commit_provider):
+            raise ValueError(
+                "git_commit_provider must be callable."
+            )
+
+        if not callable(model_identifier_provider):
+            raise ValueError(
+                "model_identifier_provider must be callable."
+            )
+
+        if not callable(timestamp_provider):
+            raise ValueError(
+                "timestamp_provider must be callable."
+            )
+
         self.answer_engine = answer_engine
         self.evaluator = evaluator
         self.clock = clock
+        self.git_commit_provider = git_commit_provider
+        self.model_identifier_provider = (
+            model_identifier_provider
+        )
+        self.timestamp_provider = timestamp_provider
+
+    @staticmethod
+    def _provenance_string(value, field_name):
+        if not isinstance(value, str):
+            raise ValueError(
+                f"Benchmark {field_name} must be a string."
+            )
+
+        value = value.strip()
+
+        if not value:
+            raise ValueError(
+                f"Benchmark {field_name} must not be empty."
+            )
+
+        return value
 
     @staticmethod
     def _new_run_id():
@@ -228,6 +298,20 @@ class BenchmarkRunner:
             )
 
         run_id = self._new_run_id()
+
+        started_at = self._provenance_string(
+            self.timestamp_provider(),
+            "started timestamp",
+        )
+        git_commit = self._provenance_string(
+            self.git_commit_provider(),
+            "git commit",
+        )
+        model_identifier = self._provenance_string(
+            self.model_identifier_provider(),
+            "model identifier",
+        )
+
         results = []
 
         for index, case in enumerate(
@@ -246,4 +330,22 @@ class BenchmarkRunner:
 
             results.append(result)
 
-        return results
+        finished_at = self._provenance_string(
+            self.timestamp_provider(),
+            "finished timestamp",
+        )
+
+        result_tuple = tuple(results)
+        summary = summarize_results(result_tuple)
+
+        return BenchmarkRunReport(
+            run_id=run_id,
+            benchmark_version=suite.benchmark_version,
+            schema_version=BENCHMARK_SCHEMA_VERSION,
+            git_commit=git_commit,
+            model_identifier=model_identifier,
+            started_at=started_at,
+            finished_at=finished_at,
+            results=result_tuple,
+            summary=summary,
+        )
