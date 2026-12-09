@@ -33,6 +33,13 @@ class FakeInteraction:
 
 
 class DiscordBotAdapterTests(unittest.TestCase):
+    def setUp(self):
+        self.activity_patcher = patch(
+            "discord_bot.bot.record_question_event"
+        )
+        self.activity = self.activity_patcher.start()
+        self.addCleanup(self.activity_patcher.stop)
+
     def test_builds_namespaced_guild_session_id(self):
         result = build_session_id(
             user_id=111,
