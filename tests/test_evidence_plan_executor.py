@@ -638,3 +638,95 @@ class QuestionPlanExecutionTests(unittest.TestCase):
             bundles,
             (),
         )
+
+
+class ActiveWitnessExecutorDispatchTests(unittest.TestCase):
+    def test_dispatches_active_witnesses_need(self):
+        calls = []
+
+        def active_witnesses_executor(need):
+            calls.append(need.need_id)
+
+            return EvidenceBundle(
+                need_id=need.need_id,
+                kind=need.kind,
+                source="Hive blockchain public API",
+                retrieval_type="witness_state",
+                grounded=True,
+                scope=EvidenceScope.EXACT,
+                tools_used=(
+                    "get_current_hive_witness_state",
+                ),
+                evidence={
+                    "dynamic_global_properties": {
+                        "current_witness": "alice",
+                    },
+                    "active_witnesses": [
+                        "alice",
+                        "bob",
+                        "carol",
+                    ],
+                },
+            )
+
+        need = EvidenceNeed(
+            need_id="active_witnesses",
+            kind=EvidenceKind.HIVE_LIVE,
+            subject="current active Hive witnesses",
+            requires_current_state=True,
+        )
+
+        bundle = execute_evidence_need(
+            need,
+            current_witness_executor=(
+                lambda need: self.fail(
+                    "Current-witness executor must "
+                    "not handle active-witness list."
+                )
+            ),
+            witness_protocol_executor=(
+                lambda need: self.fail(
+                    "Protocol executor must not run."
+                )
+            ),
+            active_witnesses_executor=(
+                active_witnesses_executor
+            ),
+        )
+
+        self.assertEqual(
+            calls,
+            ["active_witnesses"],
+        )
+        self.assertEqual(
+            bundle.need_id,
+            "active_witnesses",
+        )
+        self.assertEqual(
+            bundle.kind,
+            EvidenceKind.HIVE_LIVE,
+        )
+
+    def test_active_witnesses_wrong_kind_is_rejected(self):
+        need = EvidenceNeed(
+            need_id="active_witnesses",
+            kind=EvidenceKind.HIVE_PROTOCOL,
+            subject="Incorrect active witnesses",
+            topic="witnesses",
+        )
+
+        with self.assertRaises(
+            EvidenceExecutionError
+        ):
+            execute_evidence_need(
+                need,
+                current_witness_executor=(
+                    lambda need: None
+                ),
+                witness_protocol_executor=(
+                    lambda need: None
+                ),
+                active_witnesses_executor=(
+                    lambda need: None
+                ),
+            )

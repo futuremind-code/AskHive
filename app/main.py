@@ -41,6 +41,7 @@ from app.evidence_plan_executor import (
 )
 from app.evidence_plan_synthesizer import (
     EvidenceSynthesisError,
+    synthesize_active_witness_overview,
     synthesize_witness_plan,
 )
 from app.evidence_retrieval_adapters import (
@@ -840,15 +841,38 @@ def answer_question(
                             witness_protocol_executor=(
                                 retrieve_witness_protocol
                             ),
+                            active_witnesses_executor=(
+                                retrieve_current_witness
+                            ),
                         )
                     )
 
-                    planned_result = (
-                        synthesize_witness_plan(
-                            witness_plan,
-                            witness_bundles,
-                        )
+                    planned_need_ids = tuple(
+                        need.need_id
+                        for need
+                        in witness_plan.evidence_needs
                     )
+
+                    if planned_need_ids == (
+                        "active_witnesses",
+                        "witness_protocol",
+                    ):
+                        planned_result = (
+                            synthesize_active_witness_overview(
+                                witness_plan,
+                                witness_bundles,
+                            )
+                        )
+                    elif planned_need_ids == (
+                        "current_witness",
+                        "witness_protocol",
+                    ):
+                        planned_result = (
+                            synthesize_witness_plan(
+                                witness_plan,
+                                witness_bundles,
+                            )
+                        )
             except (
                 EvidenceExecutionError,
                 EvidenceAdapterError,

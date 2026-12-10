@@ -425,3 +425,120 @@ class WitnessProtocolBoundaryTests(unittest.TestCase):
             bundle.evidence,
             packet,
         )
+
+
+class ActiveWitnessesAdapterTests(unittest.TestCase):
+    @patch(
+        "app.evidence_retrieval_adapters."
+        "get_hive_witness_state"
+    )
+    def test_retrieves_active_witnesses_packet(
+        self,
+        get_witness_state,
+    ):
+        packet = {
+            "source": "Hive blockchain public API",
+            "retrieval_type": "witness_state",
+            "dynamic_global_properties": {
+                "current_witness": "alice",
+                "head_block_number": 123456,
+            },
+            "witness_schedule": {
+                "current_shuffled_witnesses": [
+                    "alice",
+                    "bob",
+                    "carol",
+                ],
+                "num_scheduled_witnesses": 3,
+            },
+            "active_witnesses": [
+                "alice",
+                "bob",
+                "carol",
+            ],
+        }
+
+        get_witness_state.return_value = packet
+
+        need = EvidenceNeed(
+            need_id="active_witnesses",
+            kind=EvidenceKind.HIVE_LIVE,
+            subject="current active Hive witnesses",
+            requires_current_state=True,
+        )
+
+        bundle = retrieve_current_witness(
+            need
+        )
+
+        get_witness_state.assert_called_once_with()
+
+        self.assertEqual(
+            bundle.need_id,
+            "active_witnesses",
+        )
+        self.assertEqual(
+            bundle.kind,
+            EvidenceKind.HIVE_LIVE,
+        )
+        self.assertEqual(
+            bundle.scope,
+            EvidenceScope.EXACT,
+        )
+        self.assertEqual(
+            bundle.retrieval_type,
+            "witness_state",
+        )
+        self.assertEqual(
+            bundle.tools_used,
+            (
+                "get_current_hive_witness_state",
+            ),
+        )
+        self.assertEqual(
+            bundle.evidence,
+            packet,
+        )
+
+    @patch(
+        "app.evidence_retrieval_adapters."
+        "get_hive_witness_state"
+    )
+    def test_requires_nonempty_active_witness_list(
+        self,
+        get_witness_state,
+    ):
+        get_witness_state.return_value = {
+            "source": "Hive blockchain public API",
+            "retrieval_type": "witness_state",
+            "dynamic_global_properties": {
+                "current_witness": "alice",
+            },
+            "witness_schedule": {},
+            "active_witnesses": [],
+        }
+
+        need = EvidenceNeed(
+            need_id="active_witnesses",
+            kind=EvidenceKind.HIVE_LIVE,
+            subject="current active Hive witnesses",
+            requires_current_state=True,
+        )
+
+        with self.assertRaises(
+            EvidenceAdapterError
+        ):
+            retrieve_current_witness(need)
+
+    def test_active_witnesses_still_requires_live_kind(self):
+        need = EvidenceNeed(
+            need_id="active_witnesses",
+            kind=EvidenceKind.HIVE_PROTOCOL,
+            subject="current active Hive witnesses",
+            topic="witnesses",
+        )
+
+        with self.assertRaises(
+            EvidenceAdapterError
+        ):
+            retrieve_current_witness(need)

@@ -82,6 +82,9 @@ def detect_compound_intent(
             "explain witnesses",
             "role of a witness",
             "role of witnesses",
+            "tell me about the witnesses",
+            "tell me about the current hive witnesses",
+            "tell me about current hive witnesses",
         )
     )
 

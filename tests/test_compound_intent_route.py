@@ -585,3 +585,131 @@ class GuardedWitnessPlannerRouteTests(unittest.TestCase):
             "@legacy-witness",
             result["answer"],
         )
+
+
+class MixedCurrentWitnessOverviewRouteTests(unittest.TestCase):
+    @patch("app.main._tool_agent")
+    @patch("app.main.get_hive_witness_state")
+    @patch("app.main.synthesize_active_witness_overview")
+    @patch("app.main.execute_question_plan")
+    def test_current_witness_overview_uses_mixed_planned_route(
+        self,
+        execute_plan,
+        synthesize_overview,
+        legacy_witness_state,
+        legacy_tool_agent,
+    ):
+        from app.evidence_plan_synthesizer import (
+            EvidenceSynthesisResult,
+        )
+
+        execute_plan.return_value = (
+            object(),
+            object(),
+        )
+
+        synthesize_overview.return_value = (
+            EvidenceSynthesisResult(
+                answer=(
+                    "## Current Hive witness state\n\n"
+                    "### Active witnesses\n\n"
+                    "- @alice\n"
+                    "- @bob\n"
+                    "- @carol\n\n"
+                    "Current block producer: "
+                    "**@alice**\n\n"
+                    "## About Hive witnesses\n\n"
+                    "Hive witnesses are also referred "
+                    "to as block producers. [S1]\n\n"
+                    "Witnesses contribute to Hive's "
+                    "decentralization and participate "
+                    "in blockchain consensus. [S1]\n\n"
+                    "## Evidence boundaries\n\n"
+                    "- Current witness state comes "
+                    "from live blockchain evidence.\n\n"
+                    "## Official sources\n\n"
+                    "- [S1] Witness node"
+                ),
+                grounded=True,
+                retrieval_type=(
+                    "planned_witness_overview"
+                ),
+                tools_used=(
+                    "get_current_hive_witness_state",
+                    "get_hive_protocol_facts",
+                ),
+            )
+        )
+
+        question = (
+            "tell me about the witnesses "
+            "on hive currently"
+        )
+
+        result = answer_question(question)
+
+        execute_plan.assert_called_once()
+        synthesize_overview.assert_called_once()
+
+        # The successful planned path must not fall
+        # through to either legacy witness mechanism.
+        legacy_witness_state.assert_not_called()
+        legacy_tool_agent.answer.assert_not_called()
+
+        self.assertEqual(
+            result["status"],
+            "ok",
+        )
+        self.assertTrue(
+            result["grounded"],
+        )
+
+        # Preserve the established public compound
+        # evidence contract.
+        self.assertEqual(
+            result["retrieval_type"],
+            "compound_hive_evidence",
+        )
+
+        self.assertEqual(
+            result["tools_used"],
+            [
+                "get_current_hive_witness_state",
+                "get_hive_protocol_facts",
+            ],
+        )
+
+        # Live list.
+        for witness in (
+            "alice",
+            "bob",
+            "carol",
+        ):
+            self.assertIn(
+                f"@{witness}",
+                result["answer"],
+            )
+
+        # Live current-producer state.
+        self.assertIn(
+            "Current block producer: **@alice**",
+            result["answer"],
+        )
+
+        # Reviewed protocol evidence.
+        self.assertIn(
+            "Hive witnesses are also referred "
+            "to as block producers. [S1]",
+            result["answer"],
+        )
+
+        # User-visible provenance.
+        self.assertIn(
+            "## Official sources",
+            result["answer"],
+        )
+
+        self.assertNotIn(
+            "get_web_search",
+            result["tools_used"],
+        )

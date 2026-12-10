@@ -286,3 +286,82 @@ class EvidencePlanConstructorSafetyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MixedCurrentWitnessOverviewPlanTests(unittest.TestCase):
+    def test_plans_current_witness_overview_as_live_list_plus_protocol(self):
+        question = (
+            "tell me about the witnesses on hive currently"
+        )
+
+        plan = plan_question(question)
+
+        self.assertIsNotNone(plan)
+
+        self.assertEqual(
+            plan.original_question,
+            question,
+        )
+
+        self.assertEqual(
+            len(plan.evidence_needs),
+            2,
+        )
+
+        self.assertEqual(
+            tuple(
+                need.need_id
+                for need in plan.evidence_needs
+            ),
+            (
+                "active_witnesses",
+                "witness_protocol",
+            ),
+        )
+
+        live_need = plan.evidence_needs[0]
+        protocol_need = plan.evidence_needs[1]
+
+        self.assertEqual(
+            live_need.kind,
+            EvidenceKind.HIVE_LIVE,
+        )
+        self.assertEqual(
+            live_need.subject,
+            "current active Hive witnesses",
+        )
+        self.assertTrue(
+            live_need.requires_current_state
+        )
+        self.assertEqual(
+            live_need.depth,
+            EvidenceDepth.DIRECT,
+        )
+
+        self.assertEqual(
+            protocol_need.kind,
+            EvidenceKind.HIVE_PROTOCOL,
+        )
+        self.assertEqual(
+            protocol_need.subject,
+            "Hive witness protocol",
+        )
+        self.assertEqual(
+            protocol_need.topic,
+            "witnesses",
+        )
+
+        self.assertEqual(
+            plan.synthesis.mode,
+            SynthesisMode.SUMMARY,
+        )
+        self.assertEqual(
+            plan.synthesis.need_ids,
+            (
+                "active_witnesses",
+                "witness_protocol",
+            ),
+        )
+        self.assertTrue(
+            plan.synthesis.preserve_provenance
+        )

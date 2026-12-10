@@ -122,3 +122,36 @@ class MixedHiveWebIntentDetectionTests(unittest.TestCase):
                 "what is your favorite color?"
             )
         )
+
+
+class MixedCurrentWitnessOverviewIntentTests(unittest.TestCase):
+    def test_current_witness_overview_is_compound_live_and_protocol(self):
+        self.assertEqual(
+            detect_compound_intent(
+                "tell me about the witnesses "
+                "on hive currently"
+            ),
+            CompoundIntent.LIVE_WITNESS_AND_PROTOCOL,
+        )
+
+    def test_current_witness_overview_variation_is_compound(self):
+        self.assertEqual(
+            detect_compound_intent(
+                "Tell me about the current Hive witnesses"
+            ),
+            CompoundIntent.LIVE_WITNESS_AND_PROTOCOL,
+        )
+
+    def test_plain_witness_protocol_question_stays_noncompound(self):
+        self.assertIsNone(
+            detect_compound_intent(
+                "What does a Hive witness do?"
+            )
+        )
+
+    def test_plain_current_producer_question_stays_noncompound(self):
+        self.assertIsNone(
+            detect_compound_intent(
+                "Who is producing the current Hive block?"
+            )
+        )

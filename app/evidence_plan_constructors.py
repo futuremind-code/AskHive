@@ -47,6 +47,81 @@ def _normalized(
     )
 
 
+def _plan_active_witnesses_and_protocol(
+    question: str,
+    normalized: str,
+) -> QuestionPlan | None:
+    """
+    Plan a current Hive witness overview that requires both
+    live active-witness state and reviewed witness protocol facts.
+    """
+
+    has_hive_context = (
+        "hive" in normalized
+    )
+
+    has_witness_subject = (
+        "witness" in normalized
+        or "witnesses" in normalized
+    )
+
+    has_current_context = any(
+        term in normalized
+        for term in (
+            "current",
+            "currently",
+            "active",
+            "live",
+        )
+    )
+
+    wants_overview = any(
+        phrase in normalized
+        for phrase in (
+            "tell me about",
+            "about the witnesses",
+            "about hive witnesses",
+        )
+    )
+
+    if not (
+        has_hive_context
+        and has_witness_subject
+        and has_current_context
+        and wants_overview
+    ):
+        return None
+
+    return QuestionPlan(
+        original_question=question,
+        evidence_needs=(
+            EvidenceNeed(
+                need_id="active_witnesses",
+                kind=EvidenceKind.HIVE_LIVE,
+                subject=(
+                    "current active Hive witnesses"
+                ),
+                depth=EvidenceDepth.DIRECT,
+                requires_current_state=True,
+            ),
+            EvidenceNeed(
+                need_id="witness_protocol",
+                kind=EvidenceKind.HIVE_PROTOCOL,
+                subject="Hive witness protocol",
+                topic="witnesses",
+            ),
+        ),
+        synthesis=SynthesisPlan(
+            mode=SynthesisMode.SUMMARY,
+            need_ids=(
+                "active_witnesses",
+                "witness_protocol",
+            ),
+            preserve_provenance=True,
+        ),
+    )
+
+
 def _plan_witness_and_protocol(
     question: str,
     normalized: str,
@@ -343,6 +418,7 @@ def _plan_hive_rc_and_ethereum(
 
 
 _PLAN_CONSTRUCTORS = (
+    _plan_active_witnesses_and_protocol,
     _plan_hive_rc_and_ethereum,
     _plan_account_rc_and_protocol,
     _plan_witness_and_protocol,

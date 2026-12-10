@@ -57,6 +57,7 @@ def execute_evidence_need(
     *,
     current_witness_executor: EvidenceExecutor,
     witness_protocol_executor: EvidenceExecutor,
+    active_witnesses_executor: EvidenceExecutor | None = None,
 ) -> EvidenceBundle:
     """
     Execute one explicitly supported witness evidence need.
@@ -69,6 +70,25 @@ def execute_evidence_need(
     if not isinstance(need, EvidenceNeed):
         raise EvidenceExecutionError(
             "Executor requires an EvidenceNeed."
+        )
+
+    if (
+        need.need_id == "active_witnesses"
+        and need.kind == EvidenceKind.HIVE_LIVE
+    ):
+        if active_witnesses_executor is None:
+            raise EvidenceExecutionError(
+                "No active-witnesses executor "
+                "is registered."
+            )
+
+        bundle = active_witnesses_executor(
+            need
+        )
+
+        return _validate_bundle(
+            need,
+            bundle,
         )
 
     if (
@@ -108,6 +128,7 @@ def execute_question_plan(
     *,
     current_witness_executor: EvidenceExecutor,
     witness_protocol_executor: EvidenceExecutor,
+    active_witnesses_executor: EvidenceExecutor | None = None,
 ) -> tuple[EvidenceBundle, ...]:
     """
     Execute every evidence need in validated plan order.
@@ -131,6 +152,9 @@ def execute_question_plan(
             ),
             witness_protocol_executor=(
                 witness_protocol_executor
+            ),
+            active_witnesses_executor=(
+                active_witnesses_executor
             ),
         )
 

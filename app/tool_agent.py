@@ -626,6 +626,124 @@ def _canonicalize_protocol_topic(topic: str) -> str:
 
 
 
+def _detect_live_witness_list_request(
+    message: str,
+) -> bool:
+    """
+    Detect requests for a list of Hive witnesses.
+
+    This is distinct from a request for the single witness
+    producing the current block.
+    """
+
+    if not isinstance(message, str):
+        return False
+
+    normalized = " ".join(
+        message.strip().lower().replace("-", " ").split()
+    )
+
+    if not normalized:
+        return False
+
+    has_witness_subject = (
+        "witness" in normalized
+        or "witnesses" in normalized
+    )
+
+    if not has_witness_subject:
+        return False
+
+    list_intent = any(
+        phrase in normalized
+        for phrase in (
+            "list of witnesses",
+            "list all of the hive witnesses",
+            "list all hive witnesses",
+            "all of the active hive witnesses",
+            "all active hive witnesses",
+            "active hive witnesses",
+            "current witnesses",
+            "witnesses currently",
+            "witness rankings",
+            "witnesses and rankings",
+        )
+    )
+
+    return list_intent
+
+
+def _render_live_witness_list(
+    evidence: dict,
+    *,
+    ranking_requested: bool = False,
+) -> str:
+    active = evidence.get(
+        "active_witnesses",
+        []
+    )
+
+    if not isinstance(active, list):
+        active = []
+
+    witnesses = []
+
+    for item in active:
+        witness = str(item or "").strip()
+
+        if witness and witness not in witnesses:
+            witnesses.append(witness)
+
+    if not witnesses:
+        return (
+            "I retrieved the current Hive witness state, "
+            "but it did not contain an active witness list."
+        )
+
+    dynamic = evidence.get(
+        "dynamic_global_properties",
+        {},
+    )
+
+    if not isinstance(dynamic, dict):
+        dynamic = {}
+
+    current_witness = str(
+        dynamic.get("current_witness") or ""
+    ).strip()
+
+    lines = [
+        "### Current active Hive witnesses",
+        "",
+    ]
+
+    lines.extend(
+        f"- @{witness}"
+        for witness in witnesses
+    )
+
+    if current_witness:
+        lines.extend([
+            "",
+            (
+                "Current block producer: "
+                f"**@{current_witness}**"
+            ),
+        ])
+
+    if ranking_requested:
+        lines.extend([
+            "",
+            (
+                "The retrieved live witness-state evidence "
+                "provides the active witness list but does "
+                "not establish ranking positions."
+            ),
+        ])
+
+    return "\n".join(lines)
+
+
 def _detect_live_witness_state_request(message: str) -> bool:
     """
     Return True for high-confidence requests for current Hive
@@ -1284,6 +1402,34 @@ class ToolAgent:
                 "role": role,
                 "content": content,
             })
+
+        if _detect_live_witness_list_request(message):
+            evidence = get_hive_witness_state()
+
+            normalized = " ".join(
+                message.strip().lower().split()
+            )
+
+            ranking_requested = (
+                "ranking" in normalized
+                or "rankings" in normalized
+                or "ranked" in normalized
+            )
+
+            answer = _render_live_witness_list(
+                evidence,
+                ranking_requested=ranking_requested,
+            )
+
+            return ToolAgentResult(
+                answer=answer,
+                grounded=True,
+                retrieval_type="witness_state",
+                tools_used=(
+                    "get_current_hive_witness_state",
+                ),
+                account=None,
+            )
 
         if _detect_live_witness_state_request(message):
             evidence = get_hive_witness_state()

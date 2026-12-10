@@ -26,7 +26,26 @@ body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 9%,#1418
 @keyframes signal{0%,100%{opacity:.35}50%{opacity:1}}
 @keyframes mouthTalk{0%,76%,100%{opacity:.3}80%,84%,88%{opacity:1}}
 .subtitle{background:#0a0b0d;text-align:center;color:#918b85;margin:11px 0 24px;font-family:"Lucida Blackletter","Old English Text MT",Georgia,serif}.ready{background:#0a0b0d;text-align:center;color:var(--green);font-size:.8rem;letter-spacing:.1em;text-shadow:0 0 5px rgba(115,239,131,.85)}
-.terminal-window{position:relative;min-height:185px;margin-bottom:18px;background:#050505;border:1px solid #33302e;box-shadow:inset 0 0 0 3px #090909,inset 0 0 0 4px #161514,inset 0 0 32px rgba(0,0,0,.85)}.terminal-bar{height:27px;display:flex;align-items:center;justify-content:space-between;padding:0 10px;border-bottom:1px solid #282624;color:#5d5854;background:#0b0b0b;font-size:.67rem;letter-spacing:.12em;text-transform:uppercase}.terminal-bar-left{color:#741022}#conversation{min-height:155px;max-height:390px;overflow-y:auto;padding:18px 20px 22px;scrollbar-color:#3d3835 #090909;scrollbar-width:thin}.exchange{margin-bottom:27px}.user-line{color:#f1ece7;font-size:.97rem;line-height:1.55;white-space:pre-wrap;margin-bottom:13px}.user-symbol,.assistant-label{color:var(--red)}.assistant-label{font-family:"Old English Text MT","Lucida Blackletter",Georgia,serif;font-size:.82rem;margin-bottom:8px}.assistant-message{color:#beb8b3;font-size:.96rem;line-height:1.65;white-space:pre-wrap}.assistant-message.typing:after{content:"";display:inline-block;width:4px;height:1.15em;margin-left:4px;vertical-align:-.18em;border-radius:3px;background:#e9ffff;transform-origin:center;box-shadow:0 0 4px #fff,0 0 9px #66f6ff,0 0 17px #00c8ff,0 0 28px rgba(0,119,255,.9),0 0 44px rgba(0,76,255,.55);animation:blueTravel .22s ease-in-out infinite alternate}.assistant-message.thinking:after{content:"";display:inline-block;width:4px;height:1.15em;margin-left:7px;vertical-align:-.18em;border-radius:4px;background:#e9ffff;transform-origin:center;animation:blueCharge .7s ease-in-out infinite}.assistant-message.ignition:after{animation:blueIgnition .18s ease-out 1}@keyframes blueCharge{0%{transform:scaleY(.45) scaleX(.7);opacity:.48;box-shadow:0 0 2px #fff,0 0 5px #77f8ff,0 0 9px rgba(0,200,255,.55)}45%{transform:scaleY(1.18) scaleX(1.2);opacity:1;box-shadow:0 0 5px #fff,0 0 13px #67f7ff,0 0 25px #00c8ff,0 0 42px rgba(0,102,255,.85)}100%{transform:scaleY(.6) scaleX(.82);opacity:.62;box-shadow:0 0 3px #fff,0 0 7px #67f7ff,0 0 15px rgba(0,119,255,.65)}}@keyframes blueIgnition{0%{transform:scale(.45);filter:brightness(1)}45%{transform:scaleX(2.6) scaleY(1.4);filter:brightness(2.4);box-shadow:0 0 8px #fff,0 0 20px #70f8ff,0 0 38px #00bfff,0 0 62px #005cff}100%{transform:scale(1);filter:brightness(1)}}@keyframes blueTravel{0%{transform:translateX(-1px) skewX(-5deg) scaleY(.82);filter:brightness(1);box-shadow:-8px 0 12px rgba(0,128,255,.3),0 0 5px #fff,0 0 11px #64f5ff,0 0 21px #00bfff,0 0 34px rgba(0,89,255,.7)}100%{transform:translateX(2px) skewX(5deg) scaleY(1.08);filter:brightness(1.35);box-shadow:-13px 0 19px rgba(0,174,255,.52),0 0 7px #fff,0 0 16px #63f7ff,0 0 29px #009cff,0 0 48px rgba(0,72,255,.75)}}.thinking{color:#625d59}.prompt{display:flex;align-items:flex-start;gap:12px;padding:11px 13px 10px;background:#070707;border-left:1px solid #272422;border-right:1px solid #272422;border-bottom:1px solid #34302e}.prompt:focus-within{border-color:#4c242c;box-shadow:inset 3px 0 0 #741022,inset -3px 0 0 rgba(227,19,55,.05)}.symbol{color:var(--red);font-size:1.15rem;line-height:1.5}textarea{flex:1;min-height:31px;max-height:160px;padding:0;resize:none;overflow:hidden;border:0;outline:0;background:transparent;color:#f4efea;caret-color:var(--red);font-family:"Courier New",monospace;font-size:1rem;line-height:1.5}textarea::placeholder{color:#504b47}textarea:disabled{opacity:.55}.status{display:flex;align-items:center;gap:7px;margin-top:15px;color:#5d5854;font-family:"Lucida Blackletter","Old English Text MT",Georgia,serif;font-size:.77rem}.dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 6px rgba(115,239,131,.45)}
+.terminal-window{position:relative;min-height:185px;margin-bottom:18px;background:#050505;border:1px solid #33302e;box-shadow:inset 0 0 0 3px #090909,inset 0 0 0 4px #161514,inset 0 0 32px rgba(0,0,0,.85)}.terminal-bar{height:27px;display:flex;align-items:center;justify-content:space-between;padding:0 10px;border-bottom:1px solid #282624;color:#5d5854;background:#0b0b0b;font-size:.67rem;letter-spacing:.12em;text-transform:uppercase}.terminal-bar-left{color:#741022}#conversation{min-height:155px;max-height:390px;overflow-y:auto;padding:18px 20px 22px;scrollbar-color:#3d3835 #090909;scrollbar-width:thin}.exchange{margin-bottom:27px}.user-line{color:#f1ece7;font-size:.97rem;line-height:1.55;white-space:pre-wrap;margin-bottom:13px}.user-symbol,.assistant-label{color:var(--red)}.assistant-label{font-family:"Old English Text MT","Lucida Blackletter",Georgia,serif;font-size:.82rem;margin-bottom:8px}.assistant-message{color:#beb8b3;font-size:.96rem;line-height:1.65;white-space:normal}
+.assistant-message h1,.assistant-message h2,.assistant-message h3{margin:1.15em 0 .45em;color:#eee7e1;font-family:"Courier New",monospace;line-height:1.25}
+.assistant-message h1{font-size:1.22rem;color:#f2eded}
+.assistant-message h2{font-size:1.12rem;color:#e8dddd;border-bottom:1px solid #302b29;padding-bottom:.28em}
+.assistant-message h3{font-size:1.02rem;color:#d9ceca}
+.assistant-message p{margin:.45em 0 .85em}
+.assistant-message ul,.assistant-message ol{margin:.45em 0 .9em;padding-left:1.7em}
+.assistant-message li{margin:.26em 0;padding-left:.15em}
+.assistant-message li::marker{color:#a52a3d}
+.assistant-message strong{color:#e9e1dc;font-weight:700}
+.assistant-message em{color:#d5cbc5}
+.assistant-message code{padding:.12em .32em;border:1px solid #312d2b;border-radius:3px;background:#0b0b0b;color:#aeeeff;font-family:"Courier New",monospace;font-size:.91em}
+.assistant-message pre{margin:.75em 0 1em;padding:11px 13px;overflow-x:auto;border:1px solid #302d2a;border-left:2px solid #741022;background:#080808;white-space:pre}
+.assistant-message pre code{padding:0;border:0;background:none;color:#c9eaf0;font-size:.88rem}
+.assistant-message blockquote{margin:.75em 0;padding:.2em 0 .2em 1em;border-left:2px solid #741022;color:#918985}
+.assistant-message a{color:#70dce8;text-decoration:none;border-bottom:1px dotted #3b858e;overflow-wrap:anywhere}
+.assistant-message a:hover{color:#b6f8ff;border-bottom-color:#70dce8}
+.assistant-message hr{margin:1.1em 0;border:0;border-top:1px solid #312d2b}
+.assistant-message>*:first-child{margin-top:0}
+.assistant-message>*:last-child{margin-bottom:0}.assistant-message.typing:after{content:"";display:inline-block;width:4px;height:1.15em;margin-left:4px;vertical-align:-.18em;border-radius:3px;background:#e9ffff;transform-origin:center;box-shadow:0 0 4px #fff,0 0 9px #66f6ff,0 0 17px #00c8ff,0 0 28px rgba(0,119,255,.9),0 0 44px rgba(0,76,255,.55);animation:blueTravel .22s ease-in-out infinite alternate}.assistant-message.thinking:after{content:"";display:inline-block;width:4px;height:1.15em;margin-left:7px;vertical-align:-.18em;border-radius:4px;background:#e9ffff;transform-origin:center;animation:blueCharge .7s ease-in-out infinite}.assistant-message.ignition:after{animation:blueIgnition .18s ease-out 1}@keyframes blueCharge{0%{transform:scaleY(.45) scaleX(.7);opacity:.48;box-shadow:0 0 2px #fff,0 0 5px #77f8ff,0 0 9px rgba(0,200,255,.55)}45%{transform:scaleY(1.18) scaleX(1.2);opacity:1;box-shadow:0 0 5px #fff,0 0 13px #67f7ff,0 0 25px #00c8ff,0 0 42px rgba(0,102,255,.85)}100%{transform:scaleY(.6) scaleX(.82);opacity:.62;box-shadow:0 0 3px #fff,0 0 7px #67f7ff,0 0 15px rgba(0,119,255,.65)}}@keyframes blueIgnition{0%{transform:scale(.45);filter:brightness(1)}45%{transform:scaleX(2.6) scaleY(1.4);filter:brightness(2.4);box-shadow:0 0 8px #fff,0 0 20px #70f8ff,0 0 38px #00bfff,0 0 62px #005cff}100%{transform:scale(1);filter:brightness(1)}}@keyframes blueTravel{0%{transform:translateX(-1px) skewX(-5deg) scaleY(.82);filter:brightness(1);box-shadow:-8px 0 12px rgba(0,128,255,.3),0 0 5px #fff,0 0 11px #64f5ff,0 0 21px #00bfff,0 0 34px rgba(0,89,255,.7)}100%{transform:translateX(2px) skewX(5deg) scaleY(1.08);filter:brightness(1.35);box-shadow:-13px 0 19px rgba(0,174,255,.52),0 0 7px #fff,0 0 16px #63f7ff,0 0 29px #009cff,0 0 48px rgba(0,72,255,.75)}}.thinking{color:#625d59}.prompt{display:flex;align-items:flex-start;gap:12px;padding:11px 13px 10px;background:#070707;border-left:1px solid #272422;border-right:1px solid #272422;border-bottom:1px solid #34302e}.prompt:focus-within{border-color:#4c242c;box-shadow:inset 3px 0 0 #741022,inset -3px 0 0 rgba(227,19,55,.05)}.symbol{color:var(--red);font-size:1.15rem;line-height:1.5}textarea{flex:1;min-height:31px;max-height:160px;padding:0;resize:none;overflow:hidden;border:0;outline:0;background:transparent;color:#f4efea;caret-color:var(--red);font-family:"Courier New",monospace;font-size:1rem;line-height:1.5}textarea::placeholder{color:#504b47}textarea:disabled{opacity:.55}.status{display:flex;align-items:center;gap:7px;margin-top:15px;color:#5d5854;font-family:"Lucida Blackletter","Old English Text MT",Georgia,serif;font-size:.77rem}.dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 6px rgba(115,239,131,.45)}
 
 .terminal-window{
   position:relative;
@@ -2047,7 +2066,153 @@ function progressLabel(stage){if(stage==="retrieving")return"retrieving";if(stag
 async function pollProgress(progressId,ui,control){while(!control.stopped){try{const r=await fetch(`/api/progress/${progressId}`,{cache:"no-store"});if(r.ok){const d=await r.json();if(control.stopped)return;if(d.status==="complete"||d.status==="error")return;if(d.status==="active"&&Date.now()-control.startedAt>=PROGRESS_DELAY_MS){const label=progressLabel(d.stage);ui.status.dataset.stage=label;ui.stage.textContent=label;ui.percent.textContent=d.total>0?`${d.percent}%`:"";conversation.scrollTop=conversation.scrollHeight}}}catch(error){console.debug("progress polling unavailable",error)}await sleep(PROGRESS_POLL_MS)}}
 function resizeInput(){question.style.height="auto";question.style.height=question.scrollHeight+"px"}question.addEventListener("input",resizeInput);
 function addExchange(message){const e=document.createElement("div");e.className="exchange";const u=document.createElement("div");u.className="user-line";const s=document.createElement("span");s.className="user-symbol";s.textContent="> ";u.appendChild(s);u.appendChild(document.createTextNode(message));const l=document.createElement("div");l.className="assistant-label";l.textContent="ASK HIVE";const status=document.createElement("div");status.className="plasma-status";status.dataset.stage="thinking";const generator=document.createElement("div");generator.className="plasma-generator";generator.innerHTML='<span class="plasma-depth plasma-depth-a"></span><span class="plasma-depth plasma-depth-b"></span><span class="plasma-ring plasma-ring-a"></span><span class="plasma-ring plasma-ring-b"></span><span class="plasma-core"><img class="hive-core-logo" src="/assets/hive-mark.svg" alt="" aria-hidden="true"></span><span class="plasma-arc plasma-arc-a"></span><span class="plasma-arc plasma-arc-b"></span>';const readout=document.createElement("div");readout.className="plasma-readout";const stage=document.createElement("span");stage.className="plasma-stage";stage.textContent="thinking";const percent=document.createElement("span");percent.className="plasma-progress";readout.append(stage,percent);status.append(generator,readout);const output=document.createElement("div");output.className="assistant-message";e.append(u,l,status,output);conversation.appendChild(e);conversation.scrollTop=conversation.scrollHeight;return{status,stage,percent,output}}
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));async function typeResponse(ui,text){ui.status.classList.add("discharging");await sleep(220);ui.status.classList.add("hidden");const el=ui.output;el.classList.add("typing","ignition");el.textContent="";await sleep(180);el.classList.remove("ignition");for(let i=0;i<text.length;i++){el.textContent+=text[i];if(i%4===0)conversation.scrollTop=conversation.scrollHeight;let d=TYPE_DELAY_MS,c=text[i];if(c==="."||c==="?"||c==="!")d=23;else if(c===","||c===";")d=12;else if(c==="\n")d=15;await sleep(d)}el.classList.remove("typing");conversation.scrollTop=conversation.scrollHeight;responseTerminal.classList.remove("space-active")}
+function appendInlineMarkdown(parent,text){
+const pattern=/(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^)\s]+\))/g;
+let last=0;
+for(const match of text.matchAll(pattern)){
+if(match.index>last)parent.appendChild(document.createTextNode(text.slice(last,match.index)));
+const token=match[0];
+let node;
+if(token.startsWith("**")){
+node=document.createElement("strong");
+node.textContent=token.slice(2,-2);
+}else if(token.startsWith("*")){
+node=document.createElement("em");
+node.textContent=token.slice(1,-1);
+}else if(token.startsWith("`")){
+node=document.createElement("code");
+node.textContent=token.slice(1,-1);
+}else{
+const link=token.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
+node=document.createElement("a");
+node.textContent=link[1];
+node.href=link[2];
+node.target="_blank";
+node.rel="noopener noreferrer";
+}
+parent.appendChild(node);
+last=match.index+token.length;
+}
+if(last<text.length)parent.appendChild(document.createTextNode(text.slice(last)));
+}
+function appendTextWithInlineMarkdown(parent,text){
+appendInlineMarkdown(parent,text);
+}
+function appendSafeAnchorText(parent,text){
+const anchorPattern=/<a\s+[^>]*href="(https?:\/\/[^"]+)"[^>]*>(.*?)<\/a>/gi;
+let last=0;
+for(const match of text.matchAll(anchorPattern)){
+if(match.index>last)appendInlineMarkdown(parent,text.slice(last,match.index));
+const a=document.createElement("a");
+a.href=match[1];
+a.target="_blank";
+a.rel="noopener noreferrer";
+const label=match[2].replace(/<[^>]*>/g,"").trim();
+a.textContent=label||match[1];
+parent.appendChild(a);
+last=match.index+match[0].length;
+}
+if(last<text.length)appendInlineMarkdown(parent,text.slice(last));
+}
+function addMarkdownBlock(root,tag,text){
+const block=document.createElement(tag);
+appendSafeAnchorText(block,text);
+root.appendChild(block);
+return block;
+}
+function renderAssistantMarkdown(el,text){
+const fragment=document.createDocumentFragment();
+const lines=String(text||"").replace(/\r\n?/g,"\n").split("\n");
+let paragraph=[];
+let list=null;
+let listType=null;
+let quote=[];
+let inFence=false;
+let fence=[];
+const flushParagraph=()=>{
+if(!paragraph.length)return;
+addMarkdownBlock(fragment,"p",paragraph.join(" "));
+paragraph=[];
+};
+const flushList=()=>{list=null;listType=null};
+const flushQuote=()=>{
+if(!quote.length)return;
+const block=document.createElement("blockquote");
+appendSafeAnchorText(block,quote.join(" "));
+fragment.appendChild(block);
+quote=[];
+};
+for(const line of lines){
+if(line.trim().startsWith("```")){
+flushParagraph();flushList();flushQuote();
+if(inFence){
+const pre=document.createElement("pre"),code=document.createElement("code");
+code.textContent=fence.join("\n");
+pre.appendChild(code);
+fragment.appendChild(pre);
+fence=[];
+inFence=false;
+}else inFence=true;
+continue;
+}
+if(inFence){fence.push(line);continue}
+const trimmed=line.trim();
+if(!trimmed){flushParagraph();flushList();flushQuote();continue}
+let match;
+if((match=trimmed.match(/^(#{1,3})\s+(.+)$/))){
+flushParagraph();flushList();flushQuote();
+addMarkdownBlock(fragment,`h${match[1].length}`,match[2]);
+continue;
+}
+if(/^([-*_])(?:\s*\1){2,}$/.test(trimmed)){
+flushParagraph();flushList();flushQuote();
+fragment.appendChild(document.createElement("hr"));
+continue;
+}
+if((match=trimmed.match(/^>\s?(.*)$/))){
+flushParagraph();flushList();
+quote.push(match[1]);
+continue;
+}
+if((match=trimmed.match(/^[-*]\s+(.+)$/))){
+flushParagraph();flushQuote();
+if(listType!=="ul"){
+flushList();
+list=document.createElement("ul");
+fragment.appendChild(list);
+listType="ul";
+}
+const li=document.createElement("li");
+appendSafeAnchorText(li,match[1]);
+list.appendChild(li);
+continue;
+}
+if((match=trimmed.match(/^\d+\.\s+(.+)$/))){
+flushParagraph();flushQuote();
+if(listType!=="ol"){
+flushList();
+list=document.createElement("ol");
+fragment.appendChild(list);
+listType="ol";
+}
+const li=document.createElement("li");
+appendSafeAnchorText(li,match[1]);
+list.appendChild(li);
+continue;
+}
+flushList();flushQuote();
+paragraph.push(trimmed);
+}
+if(inFence){
+const pre=document.createElement("pre"),code=document.createElement("code");
+code.textContent=fence.join("\n");
+pre.appendChild(code);
+fragment.appendChild(pre);
+}
+flushParagraph();flushList();flushQuote();
+el.replaceChildren(fragment);
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));async function typeResponse(ui,text){ui.status.classList.add("discharging");await sleep(220);ui.status.classList.add("hidden");const el=ui.output;el.classList.add("typing","ignition");el.textContent="";await sleep(180);el.classList.remove("ignition");for(let i=0;i<text.length;i++){el.textContent+=text[i];if(i%4===0)conversation.scrollTop=conversation.scrollHeight;let d=TYPE_DELAY_MS,c=text[i];if(c==="."||c==="?"||c==="!")d=23;else if(c===","||c===";")d=12;else if(c==="\n")d=15;await sleep(d)}el.classList.remove("typing");renderAssistantMarkdown(el,text);conversation.scrollTop=conversation.scrollHeight;responseTerminal.classList.remove("space-active")}
 async function submitQuestion(){const message=question.value.trim();if(!message||question.disabled)return;activateResponseScene();const ui=addExchange(message);const progressId=createProgressId();const progressControl={stopped:false,startedAt:Date.now()};question.value="";resizeInput();question.disabled=true;const progressTask=pollProgress(progressId,ui,progressControl);try{const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message,session_id:sessionId,progress_id:progressId})});const d=await r.json();progressControl.stopped=true;await typeResponse(ui,d.answer||(r.ok?"No response received.":"Ask Hive could not complete that request."))}catch(error){console.error(error);progressControl.stopped=true;ui.status.classList.add("hidden");responseTerminal.classList.remove("space-active");ui.output.textContent="Ask Hive could not reach the chat service."}finally{progressControl.stopped=true;await progressTask;question.disabled=false;question.focus()}}
 question.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();submitQuestion()}});
 </script>

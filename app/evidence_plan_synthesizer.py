@@ -444,3 +444,232 @@ def synthesize_witness_plan(
             "get_hive_protocol_facts",
         ),
     )
+
+
+def _require_active_witnesses(
+    bundle: EvidenceBundle,
+) -> tuple[tuple[str, ...], str | None]:
+    if (
+        bundle.kind
+        != EvidenceKind.HIVE_LIVE
+    ):
+        raise EvidenceSynthesisError(
+            "Active-witness bundle has the "
+            "wrong evidence kind."
+        )
+
+    if not bundle.grounded:
+        raise EvidenceSynthesisError(
+            "Active-witness bundle is not grounded."
+        )
+
+    evidence = bundle.evidence
+
+    if not isinstance(evidence, dict):
+        raise EvidenceSynthesisError(
+            "Active-witness evidence is invalid."
+        )
+
+    raw_active = evidence.get(
+        "active_witnesses"
+    )
+
+    if (
+        not isinstance(raw_active, list)
+        or not raw_active
+    ):
+        raise EvidenceSynthesisError(
+            "Active-witness evidence does not "
+            "contain an active witness list."
+        )
+
+    active = []
+
+    for item in raw_active:
+        witness = str(item or "").strip()
+
+        if not witness:
+            raise EvidenceSynthesisError(
+                "Active-witness evidence contains "
+                "an invalid witness."
+            )
+
+        if witness not in active:
+            active.append(witness)
+
+    dynamic = evidence.get(
+        "dynamic_global_properties",
+        {},
+    )
+
+    if not isinstance(dynamic, dict):
+        dynamic = {}
+
+    current_witness = str(
+        dynamic.get("current_witness") or ""
+    ).strip() or None
+
+    return tuple(active), current_witness
+
+
+def synthesize_active_witness_overview(
+    plan: QuestionPlan,
+    bundles: tuple[EvidenceBundle, ...],
+) -> EvidenceSynthesisResult:
+    """
+    Deterministically combine the current active Hive witness list
+    with reviewed witness protocol evidence.
+    """
+
+    if not isinstance(plan, QuestionPlan):
+        raise EvidenceSynthesisError(
+            "Active-witness synthesis requires "
+            "a QuestionPlan."
+        )
+
+    if (
+        plan.synthesis.mode
+        != SynthesisMode.SUMMARY
+    ):
+        raise EvidenceSynthesisError(
+            "Active-witness synthesis requires "
+            "summary mode."
+        )
+
+    expected_need_ids = (
+        "active_witnesses",
+        "witness_protocol",
+    )
+
+    if (
+        tuple(plan.synthesis.need_ids)
+        != expected_need_ids
+    ):
+        raise EvidenceSynthesisError(
+            "Active-witness synthesis received "
+            "an unsupported synthesis plan."
+        )
+
+    indexed = _index_bundles(
+        bundles
+    )
+
+    if set(indexed) != set(
+        expected_need_ids
+    ):
+        raise EvidenceSynthesisError(
+            "Active-witness synthesis requires "
+            "exactly the active-witness and "
+            "protocol bundles."
+        )
+
+    live = indexed[
+        "active_witnesses"
+    ]
+    protocol = indexed[
+        "witness_protocol"
+    ]
+
+    active, current_witness = (
+        _require_active_witnesses(
+            live
+        )
+    )
+
+    statements = (
+        _require_protocol_statements(
+            protocol
+        )
+    )
+
+    sources = _collect_protocol_sources(
+        protocol,
+        statements,
+    )
+
+    boundaries = _protocol_boundaries(
+        protocol
+    )
+
+    lines = [
+        "## Current Hive witness state",
+        "",
+        "### Active witnesses",
+        "",
+    ]
+
+    lines.extend(
+        f"- @{witness}"
+        for witness in active
+    )
+
+    if current_witness:
+        lines.extend([
+            "",
+            (
+                "Current block producer: "
+                f"**@{current_witness}**"
+            ),
+        ])
+
+    lines.extend([
+        "",
+        "## About Hive witnesses",
+    ])
+
+    for (
+        _,
+        statement,
+        source_ids,
+    ) in statements:
+        citations = "".join(
+            f"[{source_id}]"
+            for source_id in source_ids
+        )
+
+        lines.extend([
+            "",
+            f"{statement} {citations}",
+        ])
+
+    lines.extend([
+        "",
+        "## Evidence boundaries",
+    ])
+
+    for boundary in boundaries:
+        lines.extend([
+            "",
+            f"- {boundary}",
+        ])
+
+    lines.extend([
+        "",
+        "## Official sources",
+    ])
+
+    for (
+        source_id,
+        title,
+        publisher,
+        url,
+    ) in sources:
+        lines.extend([
+            "",
+            (
+                f"- [{source_id}] {title} "
+                f"({url}), {publisher}"
+            ),
+        ])
+
+    return EvidenceSynthesisResult(
+        answer="\n".join(lines),
+        grounded=True,
+        retrieval_type=(
+            "planned_witness_overview"
+        ),
+        tools_used=(
+            "get_current_hive_witness_state",
+            "get_hive_protocol_facts",
+        ),
+    )

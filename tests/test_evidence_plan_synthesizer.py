@@ -788,3 +788,234 @@ class DeterministicWitnessSourceCitationTests(
                     protocol,
                 ),
             )
+
+
+class ActiveWitnessOverviewSynthesisTests(unittest.TestCase):
+    def active_bundle(self):
+        return EvidenceBundle(
+            need_id="active_witnesses",
+            kind=EvidenceKind.HIVE_LIVE,
+            source="Hive blockchain public API",
+            retrieval_type="witness_state",
+            grounded=True,
+            scope=EvidenceScope.EXACT,
+            tools_used=(
+                "get_current_hive_witness_state",
+            ),
+            evidence={
+                "dynamic_global_properties": {
+                    "current_witness": "alice",
+                    "head_block_number": 123456,
+                },
+                "active_witnesses": [
+                    "alice",
+                    "bob",
+                    "carol",
+                ],
+            },
+        )
+
+    def mixed_plan(self):
+        return QuestionPlan(
+            original_question=(
+                "tell me about the witnesses "
+                "on hive currently"
+            ),
+            evidence_needs=(
+                EvidenceNeed(
+                    need_id="active_witnesses",
+                    kind=EvidenceKind.HIVE_LIVE,
+                    subject=(
+                        "current active Hive witnesses"
+                    ),
+                    requires_current_state=True,
+                ),
+                EvidenceNeed(
+                    need_id="witness_protocol",
+                    kind=EvidenceKind.HIVE_PROTOCOL,
+                    subject="Hive witness protocol",
+                    topic="witnesses",
+                ),
+            ),
+            synthesis=SynthesisPlan(
+                mode=SynthesisMode.SUMMARY,
+                need_ids=(
+                    "active_witnesses",
+                    "witness_protocol",
+                ),
+                preserve_provenance=True,
+            ),
+        )
+
+    def test_renders_active_list_and_protocol(self):
+        from app.evidence_plan_synthesizer import (
+            synthesize_active_witness_overview,
+        )
+
+        result = (
+            synthesize_active_witness_overview(
+                self.mixed_plan(),
+                (
+                    self.active_bundle(),
+                    protocol_bundle(),
+                ),
+            )
+        )
+
+        self.assertTrue(result.grounded)
+
+        self.assertEqual(
+            result.retrieval_type,
+            "planned_witness_overview",
+        )
+
+        self.assertEqual(
+            result.tools_used,
+            (
+                "get_current_hive_witness_state",
+                "get_hive_protocol_facts",
+            ),
+        )
+
+        for witness in (
+            "alice",
+            "bob",
+            "carol",
+        ):
+            self.assertIn(
+                f"- @{witness}",
+                result.answer,
+            )
+
+        self.assertIn(
+            "Current block producer: **@alice**",
+            result.answer,
+        )
+
+        self.assertIn(
+            "## About Hive witnesses",
+            result.answer,
+        )
+
+        self.assertIn(
+            (
+                "Hive witnesses are also referred "
+                "to as block producers. [S1]"
+            ),
+            result.answer,
+        )
+
+        self.assertIn(
+            "## Evidence boundaries",
+            result.answer,
+        )
+
+        self.assertIn(
+            "## Official sources",
+            result.answer,
+        )
+
+    def test_uses_live_packet_for_active_list(self):
+        from app.evidence_plan_synthesizer import (
+            synthesize_active_witness_overview,
+        )
+
+        protocol = protocol_bundle()
+
+        protocol.evidence["evidence"]["P1"][
+            "statement"
+        ] = (
+            "Hive witnesses are also referred "
+            "to as block producers."
+        )
+
+        result = (
+            synthesize_active_witness_overview(
+                self.mixed_plan(),
+                (
+                    self.active_bundle(),
+                    protocol,
+                ),
+            )
+        )
+
+        self.assertIn(
+            "- @alice",
+            result.answer,
+        )
+        self.assertIn(
+            "- @bob",
+            result.answer,
+        )
+        self.assertIn(
+            "- @carol",
+            result.answer,
+        )
+
+    def test_rejects_empty_active_list(self):
+        from app.evidence_plan_synthesizer import (
+            synthesize_active_witness_overview,
+            EvidenceSynthesisError,
+        )
+
+        live = self.active_bundle()
+
+        live.evidence[
+            "active_witnesses"
+        ] = []
+
+        with self.assertRaises(
+            EvidenceSynthesisError
+        ):
+            synthesize_active_witness_overview(
+                self.mixed_plan(),
+                (
+                    live,
+                    protocol_bundle(),
+                ),
+            )
+
+    def test_rejects_wrong_bundle_identity(self):
+        from app.evidence_plan_synthesizer import (
+            synthesize_active_witness_overview,
+            EvidenceSynthesisError,
+        )
+
+        with self.assertRaises(
+            EvidenceSynthesisError
+        ):
+            synthesize_active_witness_overview(
+                self.mixed_plan(),
+                (
+                    live_bundle(),
+                    protocol_bundle(),
+                ),
+            )
+
+    def test_finds_mixed_bundles_by_identity(self):
+        from app.evidence_plan_synthesizer import (
+            synthesize_active_witness_overview,
+        )
+
+        result = (
+            synthesize_active_witness_overview(
+                self.mixed_plan(),
+                (
+                    protocol_bundle(),
+                    self.active_bundle(),
+                ),
+            )
+        )
+
+        self.assertIn(
+            "- @bob",
+            result.answer,
+        )
+        self.assertIn(
+            "[S1]",
+            result.answer,
+        )
+        self.assertIn(
+            "[S2]",
+            result.answer,
+        )

@@ -58,13 +58,18 @@ def retrieve_current_witness(
             "an EvidenceNeed."
         )
 
+    supported_need_ids = {
+        "current_witness",
+        "active_witnesses",
+    }
+
     if (
-        need.need_id != "current_witness"
+        need.need_id not in supported_need_ids
         or need.kind != EvidenceKind.HIVE_LIVE
         or not need.requires_current_state
     ):
         raise EvidenceAdapterError(
-            "Current-witness adapter received "
+            "Witness-state adapter received "
             "an incompatible evidence need."
         )
 
@@ -72,9 +77,54 @@ def retrieve_current_witness(
 
     if not isinstance(packet, dict):
         raise EvidenceAdapterError(
-            "Current-witness retrieval returned "
+            "Witness-state retrieval returned "
             "an invalid evidence packet."
         )
+
+    if need.need_id == "current_witness":
+        dynamic = packet.get(
+            "dynamic_global_properties"
+        )
+
+        if not isinstance(dynamic, dict):
+            raise EvidenceAdapterError(
+                "Witness-state packet is missing "
+                "dynamic global properties."
+            )
+
+        current_witness = str(
+            dynamic.get("current_witness") or ""
+        ).strip()
+
+        if not current_witness:
+            raise EvidenceAdapterError(
+                "Witness-state packet does not "
+                "identify the current witness."
+            )
+
+    if need.need_id == "active_witnesses":
+        active_witnesses = packet.get(
+            "active_witnesses"
+        )
+
+        if (
+            not isinstance(active_witnesses, list)
+            or not active_witnesses
+        ):
+            raise EvidenceAdapterError(
+                "Witness-state packet does not "
+                "contain active witnesses."
+            )
+
+        if not all(
+            isinstance(witness, str)
+            and witness.strip()
+            for witness in active_witnesses
+        ):
+            raise EvidenceAdapterError(
+                "Witness-state packet contains "
+                "an invalid active witness."
+            )
 
     return EvidenceBundle(
         need_id=need.need_id,

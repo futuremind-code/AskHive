@@ -1529,3 +1529,174 @@ class DeterministicLiveWitnessRoutingTests(unittest.TestCase):
             transport.calls,
             [],
         )
+
+
+class LiveWitnessListIntentTests(unittest.TestCase):
+    def test_detects_current_active_witness_list(self):
+        from app.tool_agent import (
+            _detect_live_witness_list_request,
+        )
+
+        self.assertTrue(
+            _detect_live_witness_list_request(
+                "who are all of the active hive "
+                "witnesses currently"
+            )
+        )
+
+    def test_detects_plain_hive_witness_list(self):
+        from app.tool_agent import (
+            _detect_live_witness_list_request,
+        )
+
+        self.assertTrue(
+            _detect_live_witness_list_request(
+                "list all of the hive witnesses"
+            )
+        )
+
+    def test_detects_witness_list_and_rankings_as_list_need(self):
+        from app.tool_agent import (
+            _detect_live_witness_list_request,
+        )
+
+        self.assertTrue(
+            _detect_live_witness_list_request(
+                "give me a list of witnesses "
+                "and rankings"
+            )
+        )
+
+    def test_current_single_block_producer_is_not_list(self):
+        from app.tool_agent import (
+            _detect_live_witness_list_request,
+        )
+
+        self.assertFalse(
+            _detect_live_witness_list_request(
+                "Who is producing the current Hive block?"
+            )
+        )
+
+    def test_general_witness_explanation_is_not_list(self):
+        from app.tool_agent import (
+            _detect_live_witness_list_request,
+        )
+
+        self.assertFalse(
+            _detect_live_witness_list_request(
+                "What does a Hive witness do?"
+            )
+        )
+
+    @patch("app.tool_agent.get_hive_witness_state")
+    def test_active_witness_question_returns_full_live_list(
+        self,
+        mock_state,
+    ):
+        mock_state.return_value = {
+            "source": "Hive blockchain public API",
+            "retrieval_type": "witness_state",
+            "dynamic_global_properties": {
+                "current_witness": "alice",
+                "head_block_number": 123456,
+            },
+            "witness_schedule": {
+                "current_shuffled_witnesses": [
+                    "alice",
+                    "bob",
+                    "carol",
+                ],
+                "num_scheduled_witnesses": 3,
+                "max_voted_witnesses": 2,
+                "max_miner_witnesses": 0,
+                "max_runner_witnesses": 1,
+            },
+            "active_witnesses": [
+                "alice",
+                "bob",
+                "carol",
+            ],
+        }
+
+        transport = ScriptedTransport([])
+
+        result = ToolAgent(
+            transport=transport
+        ).answer(
+            "who are all of the active hive "
+            "witnesses currently"
+        )
+
+        mock_state.assert_called_once_with()
+
+        self.assertEqual(
+            result.retrieval_type,
+            "witness_state",
+        )
+        self.assertTrue(result.grounded)
+        self.assertEqual(
+            result.tools_used,
+            (
+                "get_current_hive_witness_state",
+            ),
+        )
+        self.assertEqual(
+            transport.calls,
+            [],
+        )
+
+        for witness in (
+            "alice",
+            "bob",
+            "carol",
+        ):
+            self.assertIn(
+                f"@{witness}",
+                result.answer,
+            )
+
+    @patch("app.tool_agent.get_hive_witness_state")
+    def test_ranking_word_does_not_invent_ranks(
+        self,
+        mock_state,
+    ):
+        mock_state.return_value = {
+            "source": "Hive blockchain public API",
+            "retrieval_type": "witness_state",
+            "dynamic_global_properties": {
+                "current_witness": "alice",
+            },
+            "witness_schedule": {
+                "current_shuffled_witnesses": [
+                    "alice",
+                    "bob",
+                ],
+                "num_scheduled_witnesses": 2,
+            },
+            "active_witnesses": [
+                "alice",
+                "bob",
+            ],
+        }
+
+        result = ToolAgent(
+            transport=ScriptedTransport([])
+        ).answer(
+            "give me a list of witnesses "
+            "and rankings"
+        )
+
+        self.assertIn(
+            "@alice",
+            result.answer,
+        )
+        self.assertIn(
+            "@bob",
+            result.answer,
+        )
+
+        self.assertIn(
+            "does not establish ranking",
+            result.answer.lower(),
+        )
