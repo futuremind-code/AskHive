@@ -25,31 +25,43 @@ def live_rc_state():
 
 
 class CompoundIntentRouteTests(unittest.TestCase):
-    @patch("app.main._tool_agent")
-    @patch("app.main.get_hive_witness_state")
+    @patch("app.main.synthesize_witness_plan")
+    @patch("app.main.execute_question_plan")
     def test_witness_compound_request_uses_both_evidence_sources(
         self,
-        witness_state,
-        tool_agent,
+        execute_plan,
+        synthesize,
     ):
-        witness_state.return_value = {
-            "source": "Hive blockchain public API",
-            "retrieval_type": "witness_state",
-            "dynamic_global_properties": {
-                "current_witness": "alice",
-            },
-            "active_witnesses": [
-                "alice",
-                "bob",
-            ],
-        }
+        from app.evidence_plan_synthesizer import (
+            EvidenceSynthesisResult,
+        )
 
-        tool_agent.answer.return_value = ToolAgentResult(
-            answer="Witnesses produce blocks and support consensus.",
-            grounded=True,
-            retrieval_type="protocol_evidence_contract",
-            tools_used=("get_hive_protocol_facts",),
-            account=None,
+        execute_plan.return_value = (
+            object(),
+            object(),
+        )
+
+        synthesize.return_value = (
+            EvidenceSynthesisResult(
+                answer=(
+                    "## Current Hive state\n\n"
+                    "The current Hive block producer is "
+                    "@alice.\n\n"
+                    "## Witness protocol\n\n"
+                    "Witnesses produce blocks and "
+                    "support consensus. [S1]\n\n"
+                    "## Official sources\n\n"
+                    "- [S1] Official Hive source"
+                ),
+                grounded=True,
+                retrieval_type=(
+                    "planned_witness_evidence"
+                ),
+                tools_used=(
+                    "get_current_hive_witness_state",
+                    "get_hive_protocol_facts",
+                ),
+            )
         )
 
         result = answer_question(
@@ -57,14 +69,16 @@ class CompoundIntentRouteTests(unittest.TestCase):
             "and what does a witness do?"
         )
 
-        witness_state.assert_called_once_with()
-        tool_agent.answer.assert_called_once_with(
-            "What does a Hive witness do?",
-            history=[],
-        )
+        execute_plan.assert_called_once()
+        synthesize.assert_called_once()
 
-        self.assertEqual(result["status"], "ok")
-        self.assertTrue(result["grounded"])
+        self.assertEqual(
+            result["status"],
+            "ok",
+        )
+        self.assertTrue(
+            result["grounded"],
+        )
         self.assertEqual(
             result["retrieval_type"],
             "compound_hive_evidence",
@@ -76,7 +90,14 @@ class CompoundIntentRouteTests(unittest.TestCase):
                 "get_hive_protocol_facts",
             ],
         )
-        self.assertIn("@alice", result["answer"])
+        self.assertIn(
+            "@alice",
+            result["answer"],
+        )
+        self.assertIn(
+            "Witnesses produce blocks",
+            result["answer"],
+        )
         self.assertNotIn(
             "get_web_search",
             result["tools_used"],
@@ -284,4 +305,283 @@ class MixedHiveWebExecutionTests(unittest.TestCase):
         self.assertNotEqual(
             result.get("retrieval_type"),
             "mixed_hive_web_evidence",
+        )
+
+
+class GuardedWitnessPlannerRouteTests(unittest.TestCase):
+    @patch("app.main._tool_agent")
+    @patch("app.main.get_hive_witness_state")
+    @patch("app.main.synthesize_witness_plan")
+    @patch("app.main.execute_question_plan")
+    def test_witness_route_prefers_planned_execution(
+        self,
+        execute_plan,
+        synthesize,
+        legacy_witness_state,
+        legacy_tool_agent,
+    ):
+        from app.evidence_plan_synthesizer import (
+            EvidenceSynthesisResult,
+        )
+
+        execute_plan.return_value = (
+            object(),
+            object(),
+        )
+
+        synthesize.return_value = (
+            EvidenceSynthesisResult(
+                answer=(
+                    "## Current Hive state\n\n"
+                    "The current Hive block producer "
+                    "is @planned-witness.\n\n"
+                    "## Witness protocol\n\n"
+                    "Reviewed witness facts. [S1]\n\n"
+                    "## Official sources\n\n"
+                    "- [S1] Official source"
+                ),
+                grounded=True,
+                retrieval_type=(
+                    "planned_witness_evidence"
+                ),
+                tools_used=(
+                    "get_current_hive_witness_state",
+                    "get_hive_protocol_facts",
+                ),
+            )
+        )
+
+        question = (
+            "Who is producing Hive blocks right now, "
+            "and what does a witness do?"
+        )
+
+        result = answer_question(question)
+
+        execute_plan.assert_called_once()
+        synthesize.assert_called_once()
+
+        legacy_witness_state.assert_not_called()
+        legacy_tool_agent.answer.assert_not_called()
+
+        self.assertEqual(
+            result["status"],
+            "ok",
+        )
+        self.assertTrue(
+            result["grounded"]
+        )
+
+        # Preserve the established public route contract.
+        self.assertEqual(
+            result["retrieval_type"],
+            "compound_hive_evidence",
+        )
+
+        self.assertEqual(
+            result["tools_used"],
+            [
+                "get_current_hive_witness_state",
+                "get_hive_protocol_facts",
+            ],
+        )
+
+        self.assertIn(
+            "@planned-witness",
+            result["answer"],
+        )
+
+    @patch("app.main._tool_agent")
+    @patch("app.main.get_hive_witness_state")
+    @patch("app.main.execute_question_plan")
+    def test_planner_execution_error_uses_legacy_fallback(
+        self,
+        execute_plan,
+        legacy_witness_state,
+        legacy_tool_agent,
+    ):
+        from app.evidence_plan_executor import (
+            EvidenceExecutionError,
+        )
+
+        execute_plan.side_effect = (
+            EvidenceExecutionError(
+                "Controlled planner failure."
+            )
+        )
+
+        legacy_witness_state.return_value = {
+            "source": "Hive blockchain public API",
+            "retrieval_type": "witness_state",
+            "dynamic_global_properties": {
+                "current_witness": (
+                    "legacy-witness"
+                ),
+            },
+            "active_witnesses": [
+                "legacy-witness",
+            ],
+        }
+
+        legacy_tool_agent.answer.return_value = (
+            ToolAgentResult(
+                answer=(
+                    "Legacy reviewed witness facts."
+                ),
+                grounded=True,
+                retrieval_type=(
+                    "protocol_evidence_contract"
+                ),
+                tools_used=(
+                    "get_hive_protocol_facts",
+                ),
+                account=None,
+            )
+        )
+
+        result = answer_question(
+            "Who is producing Hive blocks right now, "
+            "and what does a witness do?"
+        )
+
+        execute_plan.assert_called_once()
+        legacy_witness_state.assert_called_once_with()
+        legacy_tool_agent.answer.assert_called_once_with(
+            "What does a Hive witness do?",
+            history=[],
+        )
+
+        self.assertEqual(
+            result["status"],
+            "ok",
+        )
+        self.assertEqual(
+            result["retrieval_type"],
+            "compound_hive_evidence",
+        )
+        self.assertIn(
+            "@legacy-witness",
+            result["answer"],
+        )
+        self.assertIn(
+            "Legacy reviewed witness facts.",
+            result["answer"],
+        )
+
+    @patch("app.main._tool_agent")
+    @patch("app.main.get_hive_witness_state")
+    @patch("app.main.synthesize_witness_plan")
+    @patch("app.main.execute_question_plan")
+    def test_synthesis_error_uses_legacy_fallback(
+        self,
+        execute_plan,
+        synthesize,
+        legacy_witness_state,
+        legacy_tool_agent,
+    ):
+        from app.evidence_plan_synthesizer import (
+            EvidenceSynthesisError,
+        )
+
+        execute_plan.return_value = (
+            object(),
+            object(),
+        )
+
+        synthesize.side_effect = (
+            EvidenceSynthesisError(
+                "Controlled synthesis failure."
+            )
+        )
+
+        legacy_witness_state.return_value = {
+            "source": "Hive blockchain public API",
+            "retrieval_type": "witness_state",
+            "dynamic_global_properties": {
+                "current_witness": "fallback-witness",
+            },
+            "active_witnesses": [
+                "fallback-witness",
+            ],
+        }
+
+        legacy_tool_agent.answer.return_value = (
+            ToolAgentResult(
+                answer=(
+                    "Fallback reviewed protocol facts."
+                ),
+                grounded=True,
+                retrieval_type=(
+                    "protocol_evidence_contract"
+                ),
+                tools_used=(
+                    "get_hive_protocol_facts",
+                ),
+                account=None,
+            )
+        )
+
+        result = answer_question(
+            "Who is producing Hive blocks right now, "
+            "and what does a witness do?"
+        )
+
+        synthesize.assert_called_once()
+        legacy_witness_state.assert_called_once_with()
+        legacy_tool_agent.answer.assert_called_once()
+
+        self.assertEqual(
+            result["status"],
+            "ok",
+        )
+        self.assertIn(
+            "@fallback-witness",
+            result["answer"],
+        )
+
+    @patch("app.main._tool_agent")
+    @patch("app.main.get_hive_witness_state")
+    @patch("app.main.plan_question")
+    def test_missing_plan_uses_legacy_fallback(
+        self,
+        planner,
+        legacy_witness_state,
+        legacy_tool_agent,
+    ):
+        planner.return_value = None
+
+        legacy_witness_state.return_value = {
+            "source": "Hive blockchain public API",
+            "retrieval_type": "witness_state",
+            "dynamic_global_properties": {
+                "current_witness": "legacy-witness",
+            },
+            "active_witnesses": [],
+        }
+
+        legacy_tool_agent.answer.return_value = (
+            ToolAgentResult(
+                answer="Legacy protocol response.",
+                grounded=True,
+                retrieval_type=(
+                    "protocol_evidence_contract"
+                ),
+                tools_used=(
+                    "get_hive_protocol_facts",
+                ),
+                account=None,
+            )
+        )
+
+        result = answer_question(
+            "Who is producing Hive blocks right now, "
+            "and what does a witness do?"
+        )
+
+        legacy_witness_state.assert_called_once_with()
+        legacy_tool_agent.answer.assert_called_once()
+
+        self.assertIn(
+            "@legacy-witness",
+            result["answer"],
         )

@@ -32,6 +32,23 @@ from app.comment_theme_summary import (
     is_comment_theme_summary_request,
     validate_comment_theme_summary,
 )
+from app.evidence_plan_constructors import (
+    plan_question,
+)
+from app.evidence_plan_executor import (
+    EvidenceExecutionError,
+    execute_question_plan,
+)
+from app.evidence_plan_synthesizer import (
+    EvidenceSynthesisError,
+    synthesize_witness_plan,
+)
+from app.evidence_retrieval_adapters import (
+    EvidenceAdapterError,
+    retrieve_current_witness,
+    retrieve_witness_protocol,
+)
+
 from app.compound_intent import (
     CompoundIntent,
     detect_compound_intent,
@@ -805,6 +822,68 @@ def answer_question(
                     0,
                     0,
                 )
+
+            planned_result = None
+
+            try:
+                witness_plan = plan_question(
+                    message
+                )
+
+                if witness_plan is not None:
+                    witness_bundles = (
+                        execute_question_plan(
+                            witness_plan,
+                            current_witness_executor=(
+                                retrieve_current_witness
+                            ),
+                            witness_protocol_executor=(
+                                retrieve_witness_protocol
+                            ),
+                        )
+                    )
+
+                    planned_result = (
+                        synthesize_witness_plan(
+                            witness_plan,
+                            witness_bundles,
+                        )
+                    )
+            except (
+                EvidenceExecutionError,
+                EvidenceAdapterError,
+                EvidenceSynthesisError,
+                ValueError,
+            ):
+                planned_result = None
+
+            if planned_result is not None:
+                answer = planned_result.answer
+
+                append_session_turn(
+                    session_id,
+                    message,
+                    answer,
+                )
+
+                if progress_id:
+                    _progress_store.complete(
+                        progress_id
+                    )
+
+                return {
+                    "status": "ok",
+                    "grounded": (
+                        planned_result.grounded
+                    ),
+                    "retrieval_type": (
+                        "compound_hive_evidence"
+                    ),
+                    "tools_used": list(
+                        planned_result.tools_used
+                    ),
+                    "answer": answer,
+                }
 
             witness_state = get_hive_witness_state()
 
