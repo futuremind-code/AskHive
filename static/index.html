@@ -40,6 +40,22 @@ body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 9%,#1418
   position:relative;
   z-index:10;
 }
+#conversation{
+  position:relative;
+  isolation:isolate;
+}
+#conversation > .space-scene{
+  position:absolute;
+  inset:0;
+  width:auto;
+  height:auto;
+  min-height:100%;
+  z-index:-1;
+}
+#conversation > .exchange{
+  position:relative;
+  z-index:5;
+}
 .space-scene{
   position:absolute;
   inset:27px 0 0;
@@ -49,6 +65,12 @@ body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 9%,#1418
   opacity:0;
   background:#010105;
   transition:opacity .85s ease;
+}
+#conversation > .space-scene{
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  min-height:100%;
 }
 .terminal-window.space-active .space-scene{
   opacity:1;
@@ -671,6 +693,930 @@ body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 9%,#1418
   0%{transform:translate3d(-14px,4px,0)}
   100%{transform:translate3d(42px,-18px,0)}
 }
+/* Independent SVG Hive warship layer */
+.hive-warship-v2{
+  position:absolute;
+  right:4%;
+  top:23%;
+  z-index:12;
+  width:390px;
+  height:154px;
+  pointer-events:none;
+  opacity:0;
+  transform-origin:center;
+  transition:opacity .7s ease;
+}
+.terminal-window.space-active .hive-warship-v2{
+  opacity:1;
+  animation:warshipV2Flight 41s ease-in-out infinite alternate;
+}
+.warship-svg{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  overflow:visible;
+  shape-rendering:geometricPrecision;
+}
+.warship-silhouette{
+  stroke:#64727d;
+  stroke-opacity:.34;
+  stroke-width:2;
+}
+.warship-panel-lines,
+.warship-ribs,
+.warship-turrets,
+.warship-vents{
+  pointer-events:none;
+}
+.warship-cockpit-module{
+  position:absolute;
+  left:49%;
+  top:12px;
+  z-index:18;
+  width:78px;
+  height:61px;
+  transform:translateX(-50%);
+  overflow:hidden;
+  border:4px solid #263943;
+  border-radius:44% 44% 27% 27% / 57% 57% 24% 24%;
+  background:#020507;
+  box-shadow:
+    inset 0 0 0 2px #07131a,
+    inset 0 -7px 11px #000,
+    0 5px 0 #010203,
+    0 0 4px rgba(67,174,207,.24);
+}
+.warship-pilot-image{
+  position:absolute;
+  left:50%;
+  top:50%;
+  width:80px;
+  height:74px;
+  transform:translate(-50%,-46%) scale(1.05);
+  object-fit:cover;
+  object-position:center 35%;
+  opacity:1;
+  filter:
+    brightness(.98)
+    contrast(1.12)
+    saturate(.96);
+}
+.warship-cockpit-glass{
+  position:absolute;
+  inset:0;
+  z-index:3;
+  background:
+    linear-gradient(
+      127deg,
+      rgba(228,253,255,.12) 0 8%,
+      rgba(72,185,216,.025) 20%,
+      transparent 42%,
+      rgba(0,20,29,.06) 74%,
+      rgba(0,3,7,.18)
+    );
+  box-shadow:
+    inset 3px 3px 3px rgba(224,251,255,.08),
+    inset -4px -5px 7px rgba(0,0,0,.3);
+}
+.warship-cockpit-glass:after{
+  content:"";
+  position:absolute;
+  left:12px;
+  top:7px;
+  width:35px;
+  height:4px;
+  border-radius:50%;
+  transform:rotate(-8deg);
+  background:rgba(230,253,255,.1);
+}
+.warship-hive-badge{
+  position:absolute;
+  right:71px;
+  top:62px;
+  z-index:19;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:43px;
+  height:37px;
+  background:
+    linear-gradient(
+      145deg,
+      #29323a,
+      #0a0f14 62%,
+      #020304
+    );
+  clip-path:polygon(
+    13% 0,
+    87% 0,
+    100% 50%,
+    87% 100%,
+    13% 100%,
+    0 50%
+  );
+  box-shadow:
+    inset 0 3px 0 rgba(155,177,190,.1),
+    inset 0 -5px 0 rgba(0,0,0,.68);
+}
+.warship-hive-badge img{
+  width:28px;
+  height:28px;
+  opacity:.88;
+  filter:
+    brightness(.79)
+    saturate(.86)
+    contrast(1.09)
+    drop-shadow(1px 1px 1px #000);
+}
+.warship-exhaust{
+  position:absolute;
+  z-index:3;
+  height:10px;
+  border-radius:50%;
+  transform-origin:right center;
+  background:
+    linear-gradient(
+      90deg,
+      transparent,
+      rgba(96,49,187,.18),
+      rgba(51,186,225,.52),
+      rgba(218,255,255,.95)
+    );
+  filter:drop-shadow(0 0 5px rgba(65,210,246,.55));
+  animation:warshipV2Engine 1.8s ease-in-out infinite alternate;
+}
+.warship-exhaust-a{
+  right:-18px;
+  top:96px;
+  width:87px;
+}
+.warship-exhaust-b{
+  right:14px;
+  top:119px;
+  width:70px;
+}
+.warship-exhaust-c{
+  left:15px;
+  top:111px;
+  width:58px;
+  transform:scaleX(-1);
+}
+.warship-nav-light{
+  position:absolute;
+  z-index:21;
+  width:5px;
+  height:5px;
+  border-radius:50%;
+}
+.nav-a{
+  left:47px;
+  top:79px;
+  background:#67efff;
+  box-shadow:0 0 5px #67efff;
+  animation:warshipNav 2.2s steps(2) infinite;
+}
+.nav-b{
+  right:47px;
+  top:77px;
+  background:#e31337;
+  box-shadow:0 0 5px #e31337;
+  animation:warshipNav 2.9s steps(2) infinite reverse;
+}
+.nav-c{
+  right:119px;
+  top:32px;
+  background:#7affd9;
+  box-shadow:0 0 5px #7affd9;
+  animation:warshipNav 3.6s steps(2) infinite;
+}
+
+/* Cockpit photo and logo remain independent replaceable layers. */
+.warship-pilot-image,
+.warship-hive-badge img{
+  image-rendering:auto;
+  backface-visibility:hidden;
+}
+
+/* Environment behind, ship above it, shooting stars and text in front. */
+.space-nebula,
+.space-stars,
+.space-glimmer,
+.space-planet{
+  z-index:2;
+}
+.space-edge{
+  z-index:5;
+}
+.hive-warship-v2{
+  z-index:12;
+}
+.shooting-star{
+  z-index:16;
+}
+#conversation > .exchange{
+  z-index:25;
+}
+
+/* Warship cockpit / insignia / hull-light refinement */
+.warship-cockpit-module{
+  left:50%;
+  top:5px;
+  width:98px;
+  height:72px;
+  transform:translateX(-50%);
+  border:0;
+  border-radius:50% 50% 38% 38% / 63% 63% 37% 37%;
+  overflow:hidden;
+  background:#020609;
+  box-shadow:
+    0 -2px 0 rgba(93,132,151,.35),
+    0 3px 0 rgba(0,0,0,.85),
+    0 0 0 3px #111a20,
+    0 0 0 5px #05080b,
+    0 5px 7px rgba(0,0,0,.7);
+}
+.warship-pilot-image{
+  left:50%;
+  top:50%;
+  width:100px;
+  height:91px;
+  transform:translate(-50%,-45%) scale(1.03);
+  object-fit:cover;
+  object-position:center 35%;
+  opacity:1;
+  filter:
+    brightness(.96)
+    contrast(1.11)
+    saturate(.94);
+}
+.warship-cockpit-glass{
+  inset:0;
+  border-radius:inherit;
+  background:
+    radial-gradient(
+      ellipse at 30% 14%,
+      rgba(235,253,255,.24) 0 4%,
+      rgba(178,231,245,.09) 12%,
+      transparent 31%
+    ),
+    linear-gradient(
+      122deg,
+      rgba(195,238,249,.13) 0 8%,
+      rgba(78,176,202,.035) 23%,
+      transparent 42%,
+      rgba(1,33,45,.045) 70%,
+      rgba(0,5,10,.24) 100%
+    ),
+    radial-gradient(
+      ellipse at 50% 56%,
+      transparent 0 56%,
+      rgba(27,109,139,.11) 77%,
+      rgba(0,4,8,.37) 100%
+    );
+  box-shadow:
+    inset 6px 5px 9px rgba(224,250,255,.1),
+    inset -7px -9px 12px rgba(0,0,0,.38),
+    inset 0 0 8px rgba(72,185,215,.08);
+}
+.warship-cockpit-glass:before{
+  content:"";
+  position:absolute;
+  left:14px;
+  top:8px;
+  width:45px;
+  height:8px;
+  border-radius:50%;
+  transform:rotate(-7deg);
+  background:
+    linear-gradient(
+      90deg,
+      transparent,
+      rgba(239,254,255,.31),
+      transparent
+    );
+  filter:blur(.5px);
+}
+.warship-cockpit-glass:after{
+  content:"";
+  position:absolute;
+  right:12px;
+  bottom:10px;
+  width:26px;
+  height:6px;
+  border-radius:50%;
+  transform:rotate(-14deg);
+  background:rgba(71,173,201,.08);
+  filter:blur(1px);
+}
+
+/* Centered Hive armor badge directly under cockpit */
+.warship-hive-badge{
+  left:50%;
+  right:auto;
+  top:78px;
+  width:42px;
+  height:34px;
+  transform:translateX(-50%);
+  z-index:20;
+  background:
+    linear-gradient(
+      145deg,
+      #303a43 0%,
+      #11181f 43%,
+      #040609 100%
+    );
+  box-shadow:
+    inset 0 2px 0 rgba(170,190,202,.12),
+    inset 0 -5px 0 rgba(0,0,0,.69),
+    0 3px 4px rgba(0,0,0,.54);
+}
+.warship-hive-badge img{
+  width:27px;
+  height:27px;
+  opacity:.94;
+  filter:
+    brightness(.83)
+    saturate(.9)
+    contrast(1.08)
+    drop-shadow(1px 1px 1px #000);
+}
+
+/* Small navigation LEDs physically embedded in hull */
+.warship-nav-light{
+  width:4px;
+  height:4px;
+  z-index:22;
+  border:1px solid rgba(0,0,0,.82);
+  box-shadow:
+    inset 0 0 1px rgba(255,255,255,.45),
+    0 0 2px currentColor;
+}
+.nav-a{
+  left:67px;
+  top:80px;
+  color:#65efff;
+  background:#65efff;
+  box-shadow:
+    inset 0 0 1px #fff,
+    0 0 3px rgba(101,239,255,.78);
+  animation:warshipHullLightA 1.8s ease-in-out infinite;
+}
+.nav-b{
+  right:67px;
+  top:80px;
+  color:#e31337;
+  background:#e31337;
+  box-shadow:
+    inset 0 0 1px #fff,
+    0 0 3px rgba(227,19,55,.72);
+  animation:warshipHullLightB 2.35s ease-in-out infinite;
+}
+.nav-c{
+  right:115px;
+  top:49px;
+  color:#7affd9;
+  background:#7affd9;
+  box-shadow:
+    inset 0 0 1px #fff,
+    0 0 3px rgba(122,255,217,.68);
+  animation:warshipHullLightC 2.9s ease-in-out infinite;
+}
+@keyframes warshipHullLightA{
+  0%,100%{
+    opacity:.28;
+    transform:scale(.78);
+  }
+  45%{
+    opacity:1;
+    transform:scale(1.18);
+  }
+}
+@keyframes warshipHullLightB{
+  0%,100%{
+    opacity:.35;
+    transform:scale(.8);
+  }
+  58%{
+    opacity:1;
+    transform:scale(1.2);
+  }
+}
+@keyframes warshipHullLightC{
+  0%,100%{
+    opacity:.22;
+    transform:scale(.75);
+  }
+  36%{
+    opacity:.92;
+    transform:scale(1.15);
+  }
+}
+@keyframes warshipV2Flight{
+  0%{
+    transform:
+      translate3d(-72px,10px,0)
+      rotate(-1.25deg)
+      scale(.7);
+  }
+  24%{
+    transform:
+      translate3d(-18px,-8px,0)
+      rotate(.42deg)
+      scale(.76);
+  }
+  51%{
+    transform:
+      translate3d(35px,8px,0)
+      rotate(-.28deg)
+      scale(.82);
+  }
+  77%{
+    transform:
+      translate3d(78px,-8px,0)
+      rotate(.75deg)
+      scale(.77);
+  }
+  100%{
+    transform:
+      translate3d(117px,10px,0)
+      rotate(-.52deg)
+      scale(.72);
+  }
+}
+@keyframes warshipV2Engine{
+  from{
+    opacity:.5;
+    filter:
+      brightness(.9)
+      drop-shadow(0 0 3px rgba(60,196,233,.34));
+  }
+  to{
+    opacity:1;
+    filter:
+      brightness(1.35)
+      drop-shadow(0 0 8px rgba(74,225,255,.72));
+  }
+}
+@keyframes warshipNav{
+  0%,38%{opacity:.22}
+  39%,100%{opacity:1}
+}
+
+
+/* Warship V2 cleanup: no external lamps/beams, large center Hive insignia */
+.warship-exhaust,
+.warship-nav-light{
+  display:none !important;
+}
+
+/* Large Hive insignia centered beneath cockpit */
+.warship-hive-badge{
+  left:50%;
+  right:auto;
+  top:74px;
+  width:82px;
+  height:64px;
+  transform:translateX(-50%);
+  z-index:20;
+  border:0;
+  background:transparent;
+  clip-path:none;
+  box-shadow:none;
+}
+
+.warship-hive-badge img{
+  width:72px;
+  height:72px;
+  opacity:1;
+  filter:
+    brightness(.95)
+    saturate(1.05)
+    contrast(1.12)
+    drop-shadow(0 2px 2px rgba(0,0,0,.85));
+}
+
+/* Hide center ribs beneath the cockpit */
+.warship-ribs{
+  display:none;
+}
+
+
+/* Warship V2 integrated cockpit and hull fixtures */
+.warship-cockpit-module{
+  left:50%;
+  top:11px;
+  width:84px;
+  height:61px;
+  transform:translateX(-50%);
+  overflow:hidden;
+
+  border:2px solid #33434d;
+  border-radius:49% 49% 35% 35% / 62% 62% 38% 38%;
+
+  background:#020609;
+
+  box-shadow:
+    0 0 0 3px #111920,
+    0 0 0 5px #05080b,
+    0 4px 0 #010203,
+    0 7px 8px rgba(0,0,0,.8),
+    inset 0 1px 2px rgba(190,231,245,.12),
+    inset 0 -7px 8px rgba(0,0,0,.42);
+}
+
+.warship-cockpit-module:before{
+  content:"";
+  position:absolute;
+  z-index:4;
+  left:-10px;
+  right:-10px;
+  bottom:-7px;
+  height:15px;
+
+  border-radius:0 0 50% 50%;
+
+  background:
+    linear-gradient(
+      180deg,
+      rgba(48,61,70,.85),
+      #111820 45%,
+      #030507
+    );
+
+  box-shadow:
+    inset 0 2px 1px rgba(122,145,158,.18),
+    0 -1px 0 rgba(0,0,0,.75);
+}
+
+.warship-pilot-image{
+  left:50%;
+  top:50%;
+  width:88px;
+  height:78px;
+  transform:translate(-50%,-45%);
+  object-fit:cover;
+  object-position:center 35%;
+}
+
+.warship-cockpit-glass{
+  inset:0;
+  z-index:3;
+  border-radius:inherit;
+
+  background:
+    radial-gradient(
+      ellipse at 30% 17%,
+      rgba(240,255,255,.31) 0 3%,
+      rgba(183,232,244,.12) 10%,
+      transparent 31%
+    ),
+    linear-gradient(
+      122deg,
+      rgba(206,243,250,.15) 0 8%,
+      rgba(78,176,202,.04) 24%,
+      transparent 43%,
+      rgba(0,27,39,.06) 72%,
+      rgba(0,4,8,.27) 100%
+    ),
+    radial-gradient(
+      ellipse at 50% 51%,
+      transparent 0 49%,
+      rgba(43,135,161,.1) 68%,
+      rgba(0,5,9,.4) 100%
+    );
+
+  box-shadow:
+    inset 5px 4px 7px rgba(224,250,255,.12),
+    inset -6px -7px 10px rgba(0,0,0,.4),
+    inset 0 0 5px rgba(76,196,224,.1);
+}
+
+/* Recessed center insignia plate */
+.warship-hive-badge{
+  left:50%;
+  right:auto;
+  top:78px;
+  width:38px;
+  height:30px;
+  transform:translateX(-50%);
+  z-index:20;
+
+  background:
+    linear-gradient(
+      145deg,
+      #36414a 0%,
+      #161e25 38%,
+      #06090c 72%,
+      #020304 100%
+    );
+
+  border:1px solid rgba(95,112,123,.4);
+
+  box-shadow:
+    inset 0 2px 2px rgba(178,199,211,.12),
+    inset 0 -4px 3px rgba(0,0,0,.72),
+    0 2px 2px rgba(0,0,0,.72);
+}
+
+.warship-hive-badge img{
+  width:24px;
+  height:24px;
+  opacity:.92;
+}
+
+/* Navigation lamps mounted into dark hull sockets */
+.warship-nav-light{
+  width:3px;
+  height:3px;
+
+  border:1px solid #020304;
+  border-radius:50%;
+
+  outline:2px solid rgba(19,27,33,.95);
+  outline-offset:1px;
+
+  transform:none;
+}
+
+.nav-a{
+  left:67px;
+  top:80px;
+  color:#65efff;
+  background:#b9f9ff;
+
+  box-shadow:
+    inset 0 0 1px #fff,
+    0 0 2px #65efff;
+
+  animation:warshipMountedLightA 1.8s ease-in-out infinite;
+}
+
+.nav-b{
+  right:67px;
+  top:80px;
+  color:#e31337;
+  background:#ff506a;
+
+  box-shadow:
+    inset 0 0 1px #fff,
+    0 0 2px #e31337;
+
+  animation:warshipMountedLightB 2.35s ease-in-out infinite;
+}
+
+.nav-c{
+  right:115px;
+  top:49px;
+  color:#7affd9;
+  background:#b5ffec;
+
+  box-shadow:
+    inset 0 0 1px #fff,
+    0 0 2px #7affd9;
+
+  animation:warshipMountedLightC 2.9s ease-in-out infinite;
+}
+
+@keyframes warshipMountedLightA{
+  0%,100%{
+    opacity:.25;
+    filter:brightness(.5);
+  }
+  45%{
+    opacity:1;
+    filter:brightness(1.7);
+  }
+}
+
+@keyframes warshipMountedLightB{
+  0%,100%{
+    opacity:.28;
+    filter:brightness(.55);
+  }
+  58%{
+    opacity:1;
+    filter:brightness(1.65);
+  }
+}
+
+@keyframes warshipMountedLightC{
+  0%,100%{
+    opacity:.2;
+    filter:brightness(.5);
+  }
+  36%{
+    opacity:.95;
+    filter:brightness(1.6);
+  }
+}
+
+
+
+/* Warship V2 final lighting pass */
+
+/* Remove the old cyan engine lights from the SVG. */
+.warship-engines{
+  display:none !important;
+}
+
+/* Remove all earlier exhaust and navigation lighting. */
+.warship-exhaust,
+.warship-nav-light{
+  display:none !important;
+}
+
+/* Hive mark floats directly on the hull with no container artwork. */
+.warship-hive-badge{
+  left:50%;
+  right:auto;
+  top:67px;
+  width:92px;
+  height:82px;
+  transform:translateX(-50%);
+  z-index:20;
+
+  border:0 !important;
+  outline:0 !important;
+  background:none !important;
+  clip-path:none !important;
+  box-shadow:none !important;
+}
+
+.warship-hive-badge img{
+  width:82px;
+  height:82px;
+  opacity:1;
+
+  filter:
+    brightness(1.05)
+    saturate(1.12)
+    contrast(1.1)
+    drop-shadow(0 0 3px rgba(230,20,50,.55))
+    drop-shadow(0 2px 2px rgba(0,0,0,.9));
+}
+
+/* Red Hive-energy beams emerging from underside of hull. */
+.warship-red-beams{
+  position:absolute;
+  inset:0;
+  z-index:4;
+  pointer-events:none;
+}
+
+.warship-red-beam{
+  position:absolute;
+  top:118px;
+  width:7px;
+  height:48px;
+
+  transform-origin:50% 0;
+
+  background:
+    linear-gradient(
+      to bottom,
+      rgba(255,235,235,.96) 0%,
+      #ff3151 8%,
+      rgba(231,0,39,.9) 28%,
+      rgba(174,0,30,.56) 57%,
+      rgba(113,0,22,.18) 82%,
+      transparent 100%
+    );
+
+  border-radius:50% 50% 70% 70%;
+
+  box-shadow:
+    0 0 4px #ff2345,
+    0 0 10px rgba(235,0,43,.84),
+    0 0 20px rgba(193,0,38,.5);
+
+  filter:blur(.25px);
+
+  animation:
+    warshipRedBeamPulse 1.25s ease-in-out infinite alternate;
+}
+
+.beam-left{
+  left:31%;
+  transform:rotate(7deg);
+  animation-delay:-.35s;
+}
+
+.beam-center{
+  left:50%;
+  width:9px;
+  height:56px;
+  transform:translateX(-50%);
+  animation-delay:-.8s;
+}
+
+.beam-right{
+  right:31%;
+  transform:rotate(-7deg);
+  animation-delay:-.1s;
+}
+
+@keyframes warshipRedBeamPulse{
+  from{
+    opacity:.55;
+    filter:
+      brightness(.82)
+      blur(.4px);
+  }
+
+  to{
+    opacity:1;
+    filter:
+      brightness(1.38)
+      blur(.1px);
+  }
+}
+
+
+/* Warship V2 embedded Hive hull insignia */
+.warship-hive-badge{
+  left:50%;
+  right:auto;
+  top:74px;
+  width:92px;
+  height:55px;
+  transform:translateX(-50%);
+  z-index:20;
+
+  border:0 !important;
+  outline:0 !important;
+  background:transparent !important;
+  clip-path:none !important;
+  box-shadow:none !important;
+}
+
+.warship-hive-badge img{
+  width:82px;
+  height:82px;
+
+  /* Compress the mark against the hull. */
+  transform:scaleY(.56);
+
+  opacity:.76;
+
+  filter:
+    brightness(.68)
+    saturate(.88)
+    contrast(1.18)
+    drop-shadow(0 1px 1px rgba(0,0,0,.95));
+}
+
+
+/* Warship V2 final integrated Hive insignia finish */
+.warship-hive-badge{
+  isolation:isolate;
+}
+
+.warship-hive-badge img{
+  /* Keep current size and compressed hull-hugging shape. */
+  width:82px;
+  height:82px;
+  transform:scaleY(.56);
+
+  /* Darker translucent finish lets hull visually absorb the mark. */
+  opacity:.58;
+
+  filter:
+    brightness(.52)
+    saturate(.78)
+    contrast(1.22)
+    drop-shadow(0 1px 1px rgba(0,0,0,.55));
+}
+
+/* Subtle glossy armor reflection across the insignia. */
+.warship-hive-badge:after{
+  content:"";
+  position:absolute;
+
+  left:10px;
+  right:10px;
+  top:13px;
+  height:12px;
+
+  pointer-events:none;
+
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255,205,210,.14),
+      rgba(255,80,98,.055) 45%,
+      transparent 100%
+    );
+
+  border-radius:50%;
+
+  transform:scaleY(.55);
+
+  filter:blur(.6px);
+
+  opacity:.55;
+}
+
 .plasma-status{
   display:flex;
   align-items:center;
@@ -1077,7 +2023,13 @@ body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 9%,#1418
 </div>
 </div>
 <div class="ready">SYSTEM READY // ASK SOMETHING</div><div class="subtitle">Ask me anything.<br>I happen to know my way around Hive.</div>
-<div class="terminal-window" id="responseTerminal"><div class="space-scene" aria-hidden="true"><div class="space-edge"></div><div class="space-nebula space-nebula-a"></div><div class="space-nebula space-nebula-b"></div><div class="space-nebula space-nebula-c"></div><div class="space-stars space-stars-far"></div><div class="space-stars space-stars-mid"></div><div class="space-stars space-stars-near"></div><div class="space-glimmer space-glimmer-a"></div><div class="space-glimmer space-glimmer-b"></div><span class="shooting-star shooting-star-a"></span><span class="shooting-star shooting-star-b"></span><span class="shooting-star shooting-star-c"></span><span class="shooting-star shooting-star-d"></span><div class="space-planet space-planet-a"><img src="/assets/hive-mark.svg" alt=""></div><div class="space-planet space-planet-b"></div><div class="space-planet space-planet-c"><span class="space-planet-ring"></span><img src="/assets/hive-mark.svg" alt=""></div><div class="space-planet space-planet-d"></div></div><div class="terminal-bar"><span class="terminal-bar-left">response terminal</span><span>hive://session</span></div><div id="conversation"></div></div>
+<div class="terminal-window" id="responseTerminal"><div class="terminal-bar"><span class="terminal-bar-left">response terminal</span><span>hive://session</span></div><div id="conversation"><div class="space-scene" aria-hidden="true"><div class="space-edge"></div><div class="space-nebula space-nebula-a"></div><div class="space-nebula space-nebula-b"></div><div class="space-nebula space-nebula-c"></div><div class="space-stars space-stars-far"></div><div class="space-stars space-stars-mid"></div><div class="space-stars space-stars-near"></div><div class="space-glimmer space-glimmer-a"></div><div class="space-glimmer space-glimmer-b"></div><span class="shooting-star shooting-star-a"></span><span class="shooting-star shooting-star-b"></span><span class="shooting-star shooting-star-c"></span><span class="shooting-star shooting-star-d"></span><div class="space-planet space-planet-a"><img src="/assets/hive-mark.svg" alt=""></div><div class="space-planet space-planet-b"></div><div class="space-planet space-planet-c"><span class="space-planet-ring"></span><img src="/assets/hive-mark.svg" alt=""></div><div class="space-planet space-planet-d"></div><div class="hive-warship-v2"><div class="warship-exhaust warship-exhaust-a"></div><div class="warship-exhaust warship-exhaust-b"></div><div class="warship-exhaust warship-exhaust-c"></div><svg class="warship-svg" viewBox="0 0 420 166" aria-hidden="true"><defs><linearGradient id="warshipHull" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#45505a"/><stop offset=".13" stop-color="#222b33"/><stop offset=".48" stop-color="#090e13"/><stop offset=".78" stop-color="#030507"/><stop offset="1" stop-color="#010203"/></linearGradient><linearGradient id="warshipArmor" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#37424c"/><stop offset=".42" stop-color="#151c23"/><stop offset="1" stop-color="#030507"/></linearGradient><linearGradient id="warshipDeck" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#53606a"/><stop offset=".23" stop-color="#29333c"/><stop offset="1" stop-color="#06090d"/></linearGradient><filter id="warshipShadow" x="-30%" y="-40%" width="160%" height="190%"><feDropShadow dx="0" dy="10" stdDeviation="7" flood-color="#000" flood-opacity=".95"/></filter></defs><g filter="url(#warshipShadow)"><path class="warship-silhouette" d="M12 86 L48 57 L103 35 L170 24 L286 25 L349 43 L399 68 L418 83 L395 100 L343 123 L278 140 L151 141 L83 124 L38 107 Z" fill="url(#warshipHull)"/><path d="M42 84 L91 52 L166 35 L290 36 L359 57 L394 80 L359 104 L281 125 L143 126 L73 110 Z" fill="url(#warshipArmor)"/><path d="M81 91 L119 58 L189 44 L296 47 L347 66 L368 82 L337 99 L277 113 L154 114 L101 104 Z" fill="#060a0e"/><path d="M20 85 L74 69 L116 73 L94 96 L53 105 Z" fill="#252f38"/><path d="M310 49 L372 63 L407 80 L365 89 L316 76 Z" fill="#1e2831"/><path d="M112 48 L163 20 L277 21 L321 44 L287 52 L151 57 Z" fill="url(#warshipDeck)"/><path d="M158 25 L184 7 L263 8 L288 25 Z" fill="#131b22"/><path d="M183 9 L201 0 L246 1 L262 9 Z" fill="#313c45"/><path d="M92 101 L150 117 L282 117 L346 96 L331 120 L279 146 L143 146 L75 121 Z" fill="#020406"/><path d="M72 73 L126 43 L118 69 L85 92 L39 95 Z" fill="#111820"/><path d="M317 53 L370 69 L404 81 L369 99 L321 111 L341 83 Z" fill="#0c1218"/><g class="warship-panel-lines" fill="none" stroke="#71808b" stroke-opacity=".22" stroke-width="1.5"><path d="M94 55 L135 125"/><path d="M137 38 L169 135"/><path d="M286 36 L267 136"/><path d="M330 50 L311 123"/><path d="M61 91 L353 91"/><path d="M104 108 L326 108"/></g><g class="warship-ribs" fill="#303c45"><path d="M119 47 L128 44 L154 126 L143 126 Z"/><path d="M165 34 L174 32 L193 133 L181 134 Z"/><path d="M281 34 L291 37 L270 135 L258 133 Z"/><path d="M326 49 L335 53 L310 126 L299 129 Z"/></g><g class="warship-turrets" fill="#10171d" stroke="#596772" stroke-opacity=".52"><g transform="translate(85 60)"><rect x="0" y="0" width="31" height="16" rx="4"/><rect x="-24" y="6" width="29" height="4" rx="2"/><rect x="-25" y="11" width="31" height="3" rx="2"/></g><g transform="translate(307 60)"><rect x="0" y="0" width="31" height="16" rx="4"/><rect x="26" y="6" width="30" height="4" rx="2"/><rect x="25" y="11" width="32" height="3" rx="2"/></g><g transform="translate(137 31) scale(.8)"><rect x="0" y="0" width="31" height="16" rx="4"/><rect x="-22" y="6" width="28" height="4" rx="2"/></g></g><g class="warship-vents"><path d="M103 94 H154 L146 105 H96 Z" fill="#111b22"/><path d="M281 94 H337 L343 104 H287 Z" fill="#111b22"/><path d="M112 97 H145" stroke="#55cce9" stroke-opacity=".3" stroke-width="2"/><path d="M291 97 H330" stroke="#55cce9" stroke-opacity=".3" stroke-width="2"/></g><g class="warship-engines"><ellipse cx="357" cy="107" rx="27" ry="10" fill="#020406" stroke="#35444e"/><ellipse cx="356" cy="107" rx="17" ry="6" fill="#aefaff"/><ellipse cx="318" cy="126" rx="25" ry="9" fill="#020406" stroke="#35444e"/><ellipse cx="318" cy="126" rx="15" ry="5" fill="#8defff"/><ellipse cx="78" cy="114" rx="22" ry="8" fill="#020406" stroke="#35444e"/><ellipse cx="78" cy="114" rx="13" ry="4" fill="#89eaff"/></g></g></svg>
+<div class="warship-red-beams" aria-hidden="true">
+  <span class="warship-red-beam beam-left"></span>
+  <span class="warship-red-beam beam-center"></span>
+  <span class="warship-red-beam beam-right"></span>
+</div>
+<div class="warship-cockpit-module"><img class="warship-pilot-image" src="/assets/futuremind-profile.jpg" alt=""><span class="warship-cockpit-glass"></span></div><div class="warship-hive-badge"><img src="/assets/hive-mark.svg" alt="" aria-hidden="true"></div><span class="warship-nav-light nav-a"></span><span class="warship-nav-light nav-b"></span><span class="warship-nav-light nav-c"></span></div></div></div></div>
 <div class="prompt"><div class="symbol">&gt;</div><textarea id="question" rows="1" autofocus spellcheck="true" placeholder="ask something..."></textarea></div>
 <div class="status"><span class="dot"></span><span>Ollama · qwen3:8b · Hosted by @futuremind</span></div>
 </main>
