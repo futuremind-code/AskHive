@@ -1203,6 +1203,19 @@ def chat(request: ChatRequest):
 
 
 @app.get(
+    "/assets/futuremind-profile.jpg",
+    include_in_schema=False,
+)
+def futuremind_profile_image():
+    return FileResponse(
+        STATIC_DIR
+        / "assets"
+        / "futuremind-profile.jpg",
+        media_type="image/jpeg",
+    )
+
+
+@app.get(
     "/assets/hive-mark.svg",
     include_in_schema=False,
 )
