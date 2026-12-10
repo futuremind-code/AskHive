@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime, timezone
 
 from app.agent_graph import Route, route_question
 
@@ -212,7 +213,7 @@ class AgentGraphTraversalTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state.route, Route.WEB_SEARCH)
         self.assertEqual(
             state.path,
-            ["classify", "web_retrieval", "evidence_gate", "synthesis_ready"],
+            ["classify", "web_retrieval", "research_depth", "evidence_gate", "synthesis_ready"],
         )
         self.assertTrue(state.evidence_ready)
         self.assertNotIn("conversation", state.path)
@@ -294,7 +295,7 @@ class AgentGraphWebRetrievalTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state.route, Route.WEB_SEARCH)
         self.assertEqual(
             state.path,
-            ["classify", "web_retrieval", "evidence_gate", "synthesis_ready"],
+            ["classify", "web_retrieval", "research_depth", "evidence_gate", "synthesis_ready"],
         )
 
         self.assertEqual(len(calls), 1)
@@ -347,6 +348,7 @@ class AgentGraphEvidenceTests(unittest.IsolatedAsyncioTestCase):
             [
                 "classify",
                 "web_retrieval",
+                "research_depth",
                 "evidence_gate",
                 "no_evidence",
             ],
@@ -409,6 +411,7 @@ class AgentGraphSynthesisTests(unittest.IsolatedAsyncioTestCase):
             [
                 "classify",
                 "web_retrieval",
+                "research_depth",
                 "evidence_gate",
                 "synthesis_ready",
             ],
@@ -474,6 +477,7 @@ class AgentGraphSynthesisTests(unittest.IsolatedAsyncioTestCase):
             [
                 "classify",
                 "web_retrieval",
+                "research_depth",
                 "evidence_gate",
                 "no_evidence",
             ],
@@ -564,6 +568,7 @@ class AgentGraphSourceQualityTests(
             [
                 "classify",
                 "web_retrieval",
+                "research_depth",
                 "evidence_gate",
                 "synthesis_ready",
             ],
@@ -630,5 +635,399 @@ class AgentGraphSourceQualityTests(
                 "NASA",
                 "Britannica",
                 "Wikipedia",
+            ],
+        )
+
+
+class DeepWebResearchDetectionTests(unittest.TestCase):
+    def test_explicit_research_requires_extraction(self):
+        from app.agent_graph import requires_deep_web_research
+
+        self.assertTrue(
+            requires_deep_web_research(
+                "Research the latest Ollama release and explain "
+                "the two most important changes using the release "
+                "information itself rather than roundup articles."
+            )
+        )
+
+    def test_detailed_research_requires_extraction(self):
+        from app.agent_graph import requires_deep_web_research
+
+        self.assertTrue(
+            requires_deep_web_research(
+                "Research the latest AI developments in detail."
+            )
+        )
+
+    def test_source_comparison_requires_extraction(self):
+        from app.agent_graph import requires_deep_web_research
+
+        self.assertTrue(
+            requires_deep_web_research(
+                "Compare the official release notes with two "
+                "other sources and explain the differences."
+            )
+        )
+
+    def test_ordinary_latest_lookup_does_not_require_extraction(self):
+        from app.agent_graph import requires_deep_web_research
+
+        self.assertFalse(
+            requires_deep_web_research(
+                "What is the latest Ollama release?"
+            )
+        )
+
+    def test_ordinary_news_lookup_does_not_require_extraction(self):
+        from app.agent_graph import requires_deep_web_research
+
+        self.assertFalse(
+            requires_deep_web_research(
+                "What is the latest AI news?"
+            )
+        )
+
+    def test_metaphorical_research_is_not_deep_web_research(self):
+        from app.agent_graph import requires_deep_web_research
+
+        self.assertFalse(
+            requires_deep_web_research(
+                "You've done your research on me by now. "
+                "What kind of builder do I seem to be?"
+            )
+        )
+
+    def test_non_string_is_not_deep_research(self):
+        from app.agent_graph import requires_deep_web_research
+
+        self.assertFalse(
+            requires_deep_web_research(None)
+        )
+
+    def test_empty_message_is_not_deep_research(self):
+        from app.agent_graph import requires_deep_web_research
+
+        self.assertFalse(
+            requires_deep_web_research("   ")
+        )
+
+
+class DeepWebResearchTraversalTests(unittest.IsolatedAsyncioTestCase):
+    async def test_deep_research_searches_then_extracts_returned_urls(self):
+        from app.agent_graph import GraphState, build_routing_graph
+
+        calls = []
+
+        def fake_web_search(query, *, max_results=5):
+            calls.append(("search", query))
+            fresh_date = datetime.now(
+                timezone.utc
+            ).strftime(
+                "%a, %d %b %Y %H:%M:%S GMT"
+            )
+
+            return {
+                "source": "Tavily web search",
+                "retrieval_type": "web_search",
+                "query": query,
+                "results": [
+                    {
+                        "title": "Official release",
+                        "url": "https://example.com/release",
+                        "content": "Search snippet.",
+                        "published_date": fresh_date,
+                    },
+                    {
+                        "title": "Secondary source",
+                        "url": "https://example.org/report",
+                        "content": "Second snippet.",
+                        "published_date": fresh_date,
+                    },
+                ],
+            }
+
+        def fake_web_extract(urls, *, query):
+            calls.append(
+                ("extract", tuple(urls), query)
+            )
+
+            return {
+                "source": "Tavily web extract",
+                "retrieval_type": "web_extract",
+                "query": query,
+                "results": [
+                    {
+                        "url": "https://example.com/release",
+                        "content": "Detailed release evidence.",
+                    },
+                    {
+                        "url": "https://example.org/report",
+                        "content": "Detailed secondary evidence.",
+                    },
+                ],
+                "failed_results": [],
+            }
+
+        async def fake_synthesizer(message, evidence):
+            return "DEEP RESEARCH SYNTHESIS"
+
+        graph = build_routing_graph(
+            web_search=fake_web_search,
+            web_extract=fake_web_extract,
+            synthesizer=fake_synthesizer,
+        )
+        state = GraphState()
+
+        await graph.run(
+            inputs=(
+                "Research the latest Ollama release in detail "
+                "using the release information itself."
+            ),
+            state=state,
+        )
+
+        self.assertEqual(
+            calls[0][0],
+            "search",
+        )
+        self.assertEqual(
+            calls[1],
+            (
+                "extract",
+                (
+                    "https://example.com/release",
+                    "https://example.org/report",
+                ),
+                "site:github.com/ollama/ollama/releases Ollama release notes",
+            ),
+        )
+
+        self.assertEqual(
+            state.path,
+            [
+                "classify",
+                "web_retrieval",
+                "research_depth",
+                "web_extract",
+                "evidence_gate",
+                "synthesis_ready",
+            ],
+        )
+
+        self.assertEqual(
+            state.tools_used,
+            [
+                "get_web_search",
+                "get_web_extract",
+            ],
+        )
+
+    async def test_ordinary_lookup_remains_search_only(self):
+        from app.agent_graph import GraphState, build_routing_graph
+
+        extract_calls = []
+
+        def fake_web_search(query, *, max_results=5):
+            fresh_date = datetime.now(
+                timezone.utc
+            ).strftime(
+                "%a, %d %b %Y %H:%M:%S GMT"
+            )
+
+            return {
+                "source": "Tavily web search",
+                "retrieval_type": "web_search",
+                "query": query,
+                "results": [
+                    {
+                        "title": "Release result",
+                        "url": "https://example.com/release",
+                        "content": "Enough search evidence.",
+                        "published_date": fresh_date,
+                    }
+                ],
+            }
+
+        def fake_web_extract(urls, *, query):
+            extract_calls.append((urls, query))
+            raise AssertionError(
+                "Ordinary lookup must not extract."
+            )
+
+        async def fake_synthesizer(message, evidence):
+            return "ORDINARY LOOKUP SYNTHESIS"
+
+        graph = build_routing_graph(
+            web_search=fake_web_search,
+            web_extract=fake_web_extract,
+            synthesizer=fake_synthesizer,
+        )
+        state = GraphState()
+
+        await graph.run(
+            inputs="What is the latest Ollama release?",
+            state=state,
+        )
+
+        self.assertEqual(extract_calls, [])
+        self.assertEqual(
+            state.tools_used,
+            ["get_web_search"],
+        )
+
+
+class WebSearchQueryBuilderTests(unittest.TestCase):
+    def test_deep_release_research_builds_focused_query(self):
+        from app.agent_graph import build_web_search_query
+
+        self.assertEqual(
+            build_web_search_query(
+                "Research the latest Ollama release and explain "
+                "the two most important changes using the release "
+                "information itself rather than roundup articles."
+            ),
+            "site:github.com/ollama/ollama/releases Ollama release notes",
+        )
+
+    def test_detailed_release_research_builds_focused_query(self):
+        from app.agent_graph import build_web_search_query
+
+        self.assertEqual(
+            build_web_search_query(
+                "Research the latest Ollama release in detail."
+            ),
+            "site:github.com/ollama/ollama/releases Ollama release notes",
+        )
+
+    def test_ordinary_lookup_is_preserved(self):
+        from app.agent_graph import build_web_search_query
+
+        question = "What is the latest Ollama release?"
+
+        self.assertEqual(
+            build_web_search_query(question),
+            question,
+        )
+
+    def test_news_lookup_is_preserved(self):
+        from app.agent_graph import build_web_search_query
+
+        question = (
+            "What's the latest news about artificial intelligence?"
+        )
+
+        self.assertEqual(
+            build_web_search_query(question),
+            question,
+        )
+
+    def test_non_string_returns_empty_query(self):
+        from app.agent_graph import build_web_search_query
+
+        self.assertEqual(
+            build_web_search_query(None),
+            "",
+        )
+
+    def test_empty_query_remains_empty(self):
+        from app.agent_graph import build_web_search_query
+
+        self.assertEqual(
+            build_web_search_query("   "),
+            "",
+        )
+
+
+class FocusedDeepResearchQueryTests(
+    unittest.IsolatedAsyncioTestCase
+):
+    async def test_focused_query_is_used_only_for_retrieval(self):
+        from datetime import datetime, timezone
+        from app.agent_graph import GraphState, build_routing_graph
+
+        captured = {}
+        original = (
+            "Research the latest Ollama release and explain "
+            "the two most important changes using the release "
+            "information itself rather than roundup articles."
+        )
+        focused = "site:github.com/ollama/ollama/releases Ollama release notes"
+
+        fresh_date = datetime.now(
+            timezone.utc
+        ).strftime(
+            "%a, %d %b %Y %H:%M:%S GMT"
+        )
+
+        def fake_web_search(query, *, max_results=5):
+            captured["search_query"] = query
+
+            return {
+                "source": "Tavily web search",
+                "retrieval_type": "web_search",
+                "query": query,
+                "results": [
+                    {
+                        "title": "Official Ollama release",
+                        "url": "https://ollama.com/release",
+                        "content": "Search snippet.",
+                        "published_date": fresh_date,
+                    }
+                ],
+            }
+
+        def fake_web_extract(urls, *, query):
+            captured["extract_query"] = query
+
+            return {
+                "source": "Tavily web extract",
+                "retrieval_type": "web_extract",
+                "query": query,
+                "results": [
+                    {
+                        "url": "https://ollama.com/release",
+                        "content": "Detailed release information.",
+                        "published_date": fresh_date,
+                    }
+                ],
+                "failed_results": [],
+            }
+
+        async def fake_synthesizer(message, evidence):
+            captured["synthesis_message"] = message
+            captured["synthesis_evidence"] = evidence
+            return "RESEARCH SYNTHESIS"
+
+        graph = build_routing_graph(
+            web_search=fake_web_search,
+            web_extract=fake_web_extract,
+            synthesizer=fake_synthesizer,
+        )
+        state = GraphState()
+
+        await graph.run(
+            inputs=original,
+            state=state,
+        )
+
+        self.assertEqual(
+            captured["search_query"],
+            focused,
+        )
+        self.assertEqual(
+            captured["extract_query"],
+            focused,
+        )
+        self.assertEqual(
+            captured["synthesis_message"],
+            original,
+        )
+
+        self.assertEqual(
+            state.tools_used,
+            [
+                "get_web_search",
+                "get_web_extract",
             ],
         )

@@ -12,7 +12,10 @@ from app.agent_graph import (
 )
 from app.agent_synthesis import synthesize_answer
 from app.tool_agent import ToolAgentResult
-from app.web_search import search_web
+from app.web_search import (
+    extract_web,
+    search_web,
+)
 
 
 class AgentGraphSyncError(RuntimeError):
@@ -29,6 +32,7 @@ async def _run_web_graph(
     message: str,
     *,
     web_search: Callable[..., dict[str, Any]],
+    web_extract: Callable[..., dict[str, Any]],
     synthesizer: Callable[..., Any],
     progress: Callable[[str, int, int], None] | None = None,
 ) -> ToolAgentResult:
@@ -39,6 +43,12 @@ async def _run_web_graph(
     def tracked_web_search(*args, **kwargs):
         report("retrieving")
         evidence = web_search(*args, **kwargs)
+        report("analyzing")
+        return evidence
+
+    def tracked_web_extract(*args, **kwargs):
+        report("retrieving")
+        evidence = web_extract(*args, **kwargs)
         report("analyzing")
         return evidence
 
@@ -53,6 +63,7 @@ async def _run_web_graph(
 
     graph = build_routing_graph(
         web_search=tracked_web_search,
+        web_extract=tracked_web_extract,
         synthesizer=tracked_synthesizer,
     )
     state = GraphState()
@@ -81,7 +92,7 @@ async def _run_web_graph(
         answer=state.answer,
         grounded=True,
         retrieval_type="web_search",
-        tools_used=("get_web_search",),
+        tools_used=tuple(state.tools_used),
         account=None,
     )
 
@@ -120,6 +131,7 @@ def run_web_graph_sync(
     message: str,
     *,
     web_search: Callable[..., dict[str, Any]] = search_web,
+    web_extract: Callable[..., dict[str, Any]] = extract_web,
     synthesizer: Callable[..., Any] = synthesize_answer,
     progress: Callable[[str, int, int], None] | None = None,
 ) -> ToolAgentResult:
@@ -132,6 +144,7 @@ def run_web_graph_sync(
         return await _run_web_graph(
             message,
             web_search=web_search,
+            web_extract=web_extract,
             synthesizer=synthesizer,
             progress=progress,
         )
