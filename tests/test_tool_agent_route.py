@@ -133,7 +133,8 @@ class ToolAgentRouteTests(unittest.TestCase):
         )
 
         web_graph.assert_called_once_with(
-            "What is the latest news in artificial intelligence?"
+            "What is the latest news in artificial intelligence?",
+            progress=None,
         )
         mock_agent.answer.assert_not_called()
 

@@ -625,6 +625,82 @@ def _canonicalize_protocol_topic(topic: str) -> str:
 
 
 
+
+def _detect_live_witness_state_request(message: str) -> bool:
+    """
+    Return True for high-confidence requests for current Hive
+    witness or block-producer state.
+
+    General protocol explanations remain on the static evidence path.
+    """
+
+    if not isinstance(message, str):
+        return False
+
+    normalized = " ".join(
+        message.strip().lower().replace("-", " ").split()
+    )
+
+    if not normalized:
+        return False
+
+    hive_context = any(
+        phrase in normalized
+        for phrase in (
+            "hive",
+            "witness",
+            "witnesses",
+        )
+    )
+
+    if not hive_context:
+        return False
+
+    live_intent = any(
+        term in normalized
+        for term in (
+            "current",
+            "active",
+            "live",
+            "schedule",
+        )
+    )
+
+    if not live_intent:
+        return False
+
+    witness_state_subject = any(
+        phrase in normalized
+        for phrase in (
+            "witness",
+            "witnesses",
+            "witness schedule",
+            "block producer",
+            "block producers",
+            "producing the current hive block",
+        )
+    )
+
+    if witness_state_subject:
+        return True
+
+    # A request for the current Hive block producer may be expressed
+    # without literally using the phrase "block producer".
+    if (
+        "hive block" in normalized
+        and any(
+            term in normalized
+            for term in (
+                "producing",
+                "produce",
+                "producer",
+            )
+        )
+    ):
+        return True
+
+    return False
+
 def _detect_protocol_topic(message: str) -> str | None:
     """
     Detect high-confidence curated protocol topics before model routing.
@@ -1208,6 +1284,38 @@ class ToolAgent:
                 "role": role,
                 "content": content,
             })
+
+        if _detect_live_witness_state_request(message):
+            evidence = get_hive_witness_state()
+
+            dynamic = evidence.get(
+                "dynamic_global_properties",
+                {}
+            )
+            current_witness = str(
+                dynamic.get("current_witness") or ""
+            ).strip()
+
+            if current_witness:
+                answer = (
+                    "The current Hive block producer is "
+                    f"@{current_witness}."
+                )
+            else:
+                answer = (
+                    "I retrieved the current Hive witness state, "
+                    "but it did not identify the current witness."
+                )
+
+            return ToolAgentResult(
+                answer=answer,
+                grounded=True,
+                retrieval_type="witness_state",
+                tools_used=(
+                    "get_current_hive_witness_state",
+                ),
+                account=None,
+            )
 
         pre_routed_topic = _detect_protocol_topic(message)
 

@@ -927,16 +927,14 @@ class ToolAgentTests(unittest.TestCase):
             ToolAgent(transport=transport).answer("Do something.")
 
     def test_invalid_tool_arguments_fail_closed(self):
-        transport = ScriptedTransport([
-            tool_response(
-                "get_current_hive_witness_state",
-                {"unexpected": True},
-            ),
-        ])
+        agent = ToolAgent(
+            transport=ScriptedTransport([])
+        )
 
         with self.assertRaises(ToolAgentRoutingError):
-            ToolAgent(transport=transport).answer(
-                "Who are the current witnesses?"
+            agent._execute_tool(
+                "get_current_hive_witness_state",
+                {"unexpected": True},
             )
 
     @patch("app.tool_agent.get_hive_protocol_knowledge")
@@ -1404,3 +1402,130 @@ class ToolAgentTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CurrentBlockProducerRoutingTests(unittest.TestCase):
+    def test_current_block_producer_bypasses_static_protocol_route(self):
+        from app.tool_agent import _detect_protocol_topic
+
+        self.assertIsNone(
+            _detect_protocol_topic(
+                "Who is producing the current Hive block?"
+            )
+        )
+
+    def test_general_block_producer_question_keeps_static_protocol_route(self):
+        from app.tool_agent import _detect_protocol_topic
+
+        self.assertEqual(
+            _detect_protocol_topic(
+                "What is a Hive block producer?"
+            ),
+            "witnesses",
+        )
+
+
+class LiveWitnessStateDetectionTests(unittest.TestCase):
+    def test_current_witness_is_live_state(self):
+        from app.tool_agent import _detect_live_witness_state_request
+
+        self.assertTrue(
+            _detect_live_witness_state_request(
+                "Who are the current witnesses?"
+            )
+        )
+
+    def test_current_block_producer_is_live_state(self):
+        from app.tool_agent import _detect_live_witness_state_request
+
+        self.assertTrue(
+            _detect_live_witness_state_request(
+                "Who is producing the current Hive block?"
+            )
+        )
+
+    def test_live_witness_schedule_is_live_state(self):
+        from app.tool_agent import _detect_live_witness_state_request
+
+        self.assertTrue(
+            _detect_live_witness_state_request(
+                "What is the live Hive witness schedule?"
+            )
+        )
+
+    def test_general_block_producer_explanation_is_not_live_state(self):
+        from app.tool_agent import _detect_live_witness_state_request
+
+        self.assertFalse(
+            _detect_live_witness_state_request(
+                "What is a Hive block producer?"
+            )
+        )
+
+    def test_general_block_production_explanation_is_not_live_state(self):
+        from app.tool_agent import _detect_live_witness_state_request
+
+        self.assertFalse(
+            _detect_live_witness_state_request(
+                "Explain Hive block production."
+            )
+        )
+
+    def test_unrelated_current_question_is_not_live_witness_state(self):
+        from app.tool_agent import _detect_live_witness_state_request
+
+        self.assertFalse(
+            _detect_live_witness_state_request(
+                "What is the current Bitcoin block?"
+            )
+        )
+
+
+class DeterministicLiveWitnessRoutingTests(unittest.TestCase):
+    @patch("app.tool_agent.get_hive_witness_state")
+    def test_current_block_producer_uses_live_state_without_model_routing(
+        self,
+        mock_state,
+    ):
+        mock_state.return_value = {
+            "source": "Hive blockchain public API",
+            "retrieval_type": "witness_state",
+            "dynamic_global_properties": {
+                "current_witness": "alice",
+                "head_block_number": 123456,
+            },
+            "witness_schedule": {
+                "current_shuffled_witnesses": [
+                    "alice",
+                    "bob",
+                ],
+            },
+            "active_witnesses": [
+                "alice",
+                "bob",
+            ],
+        }
+
+        transport = ScriptedTransport([])
+
+        result = ToolAgent(
+            transport=transport
+        ).answer(
+            "Who is producing the current Hive block?"
+        )
+
+        mock_state.assert_called_once_with()
+
+        self.assertEqual(
+            result.retrieval_type,
+            "witness_state",
+        )
+        self.assertTrue(result.grounded)
+        self.assertEqual(
+            result.tools_used,
+            ("get_current_hive_witness_state",),
+        )
+        self.assertEqual(
+            transport.calls,
+            [],
+        )
