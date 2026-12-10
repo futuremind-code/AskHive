@@ -23,6 +23,10 @@ from app.askhive_identity import (
 )
 from app.comment_search import fetch_account_comments
 from app.comment_presenter import present_recent_comments
+from app.compound_intent import (
+    CompoundIntent,
+    detect_compound_intent,
+)
 from app.corpus_analyzer import (
     CorpusAnalyzerError,
     analyze_account_corpus,
@@ -34,6 +38,7 @@ from app.hive import (
     HiveError,
     HiveUnavailable,
     build_account_evidence,
+    get_hive_witness_state,
 )
 from app.historical_cursor_cache import HistoricalCursorStore
 from app.llm import LLMError, generate
@@ -684,6 +689,88 @@ def answer_question(
             "answer": answer,
         }
 
+    compound_intent = detect_compound_intent(message)
+
+    if (
+        compound_intent
+        == CompoundIntent.LIVE_WITNESS_AND_PROTOCOL
+    ):
+        try:
+            if progress_callback:
+                progress_callback(
+                    "retrieving",
+                    0,
+                    0,
+                )
+
+            witness_state = get_hive_witness_state()
+
+            protocol_result = _tool_agent.answer(
+                "What does a Hive witness do?",
+                history=[],
+            )
+
+            dynamic = witness_state.get(
+                "dynamic_global_properties",
+                {},
+            )
+            current_witness = str(
+                dynamic.get("current_witness") or ""
+            ).strip()
+
+            if current_witness:
+                live_answer = (
+                    "The current Hive block producer is "
+                    f"@{current_witness}."
+                )
+            else:
+                live_answer = (
+                    "The live Hive state did not identify "
+                    "the current block producer."
+                )
+
+            answer = (
+                f"{live_answer}\n\n"
+                f"{protocol_result.answer}"
+            )
+
+            append_session_turn(
+                session_id,
+                message,
+                answer,
+            )
+
+            return {
+                "status": "ok",
+                "grounded": True,
+                "retrieval_type": "compound_hive_evidence",
+                "tools_used": [
+                    "get_current_hive_witness_state",
+                    *protocol_result.tools_used,
+                ],
+                "answer": answer,
+            }
+        except HiveUnavailable:
+            return {
+                "status": "error",
+                "grounded": False,
+                "retrieval_type": "compound_hive_evidence",
+                "answer": (
+                    "Ask Hive could not reach the Hive blockchain "
+                    "right now. Please try again shortly."
+                ),
+            }
+        except (HiveError, ToolAgentError, ValueError):
+            return {
+                "status": "error",
+                "grounded": False,
+                "retrieval_type": "compound_hive_evidence",
+                "answer": (
+                    "Ask Hive could not complete that combined "
+                    "Hive request right now."
+                ),
+            }
+
     explicit_username = detect_account_username(message)
     current_account = get_session_account(session_id)
 
@@ -715,6 +802,90 @@ def answer_question(
             session_id,
             username,
         )
+
+    if (
+        compound_intent
+        == CompoundIntent.LIVE_ACCOUNT_RC_AND_PROTOCOL
+    ):
+        try:
+            if progress_callback:
+                progress_callback(
+                    "retrieving",
+                    0,
+                    0,
+                )
+
+            rc_state = build_current_resource_credit_state(
+                username
+            )
+
+            protocol_result = _tool_agent.answer(
+                "What causes Resource Credits to recover?",
+                history=[],
+            )
+
+            live_answer = present_resource_credit_state(
+                rc_state
+            )
+
+            answer = (
+                f"{live_answer}\n\n"
+                f"{protocol_result.answer}"
+            )
+
+            append_session_turn(
+                session_id,
+                message,
+                answer,
+            )
+
+            return {
+                "status": "ok",
+                "grounded": True,
+                "account": username,
+                "retrieval_type": "compound_hive_evidence",
+                "tools_used": [
+                    "get_hive_resource_credits",
+                    *protocol_result.tools_used,
+                ],
+                "answer": answer,
+            }
+        except HiveAccountNotFound:
+            return {
+                "status": "ok",
+                "grounded": True,
+                "account": username,
+                "retrieval_type": "compound_hive_evidence",
+                "tools_used": [
+                    "get_hive_resource_credits",
+                ],
+                "answer": (
+                    f"I could not find Resource Credit state "
+                    f"for @{username}."
+                ),
+            }
+        except HiveUnavailable:
+            return {
+                "status": "error",
+                "grounded": False,
+                "account": username,
+                "retrieval_type": "compound_hive_evidence",
+                "answer": (
+                    "Ask Hive could not reach the Hive blockchain "
+                    "right now. Please try again shortly."
+                ),
+            }
+        except (HiveError, ToolAgentError, ValueError):
+            return {
+                "status": "error",
+                "grounded": False,
+                "account": username,
+                "retrieval_type": "compound_hive_evidence",
+                "answer": (
+                    "Ask Hive could not complete that combined "
+                    "Resource Credit request right now."
+                ),
+            }
 
     if is_account_rc_state_request(
         message,
