@@ -1031,3 +1031,28 @@ class FocusedDeepResearchQueryTests(
                 "get_web_extract",
             ],
         )
+
+
+class EthereumTransactionResearchQueryTests(unittest.TestCase):
+    def test_builds_official_ethereum_transaction_query(self):
+        from app.agent_graph import build_web_search_query
+
+        self.assertEqual(
+            build_web_search_query(
+                "Research Ethereum's transaction fee and gas "
+                "model using official ethereum.org documentation. "
+                "Inspect the source material itself and explain "
+                "how transaction access is paid for."
+            ),
+            "site:ethereum.org transaction fees gas",
+        )
+
+    def test_plain_ethereum_question_is_preserved(self):
+        from app.agent_graph import build_web_search_query
+
+        question = "What is Ethereum gas?"
+
+        self.assertEqual(
+            build_web_search_query(question),
+            question,
+        )

@@ -12,6 +12,9 @@ class CompoundIntent(str, Enum):
     LIVE_ACCOUNT_RC_AND_PROTOCOL = (
         "live_account_rc_and_protocol"
     )
+    HIVE_RC_AND_WEB_COMPARISON = (
+        "hive_rc_and_web_comparison"
+    )
 
 
 def _normalize(message: str) -> str:
@@ -88,6 +91,51 @@ def detect_compound_intent(
         and witness_protocol_intent
     ):
         return CompoundIntent.LIVE_WITNESS_AND_PROTOCOL
+
+    # -------------------------------------------------------------
+    # Hive RC protocol + external blockchain comparison
+    # -------------------------------------------------------------
+
+    hive_rc_subject = (
+        "hive" in normalized
+        and any(
+            phrase in normalized
+            for phrase in (
+                "resource credit",
+                "resource credits",
+                "rc model",
+            )
+        )
+    )
+
+    comparison_intent = any(
+        phrase in normalized
+        for phrase in (
+            "compare",
+            "compared with",
+            "compared to",
+            "comparison",
+        )
+    )
+
+    external_blockchain_subject = any(
+        phrase in normalized
+        for phrase in (
+            "another current blockchain",
+            "another blockchain",
+            "other blockchain",
+            "external research",
+            "transaction access model",
+            "handles transaction access",
+        )
+    )
+
+    if (
+        hive_rc_subject
+        and comparison_intent
+        and external_blockchain_subject
+    ):
+        return CompoundIntent.HIVE_RC_AND_WEB_COMPARISON
 
     # -------------------------------------------------------------
     # Current account RC state + RC protocol/recovery explanation

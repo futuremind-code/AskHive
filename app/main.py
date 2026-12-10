@@ -9,7 +9,10 @@ from pydantic import BaseModel, Field
 
 from app.abuse_protection import protect_chat_requests
 from app.agent_graph import Route, route_question
-from app.agent_graph_sync import run_web_graph_sync
+from app.agent_graph_sync import (
+    AgentGraphSyncError,
+    run_web_graph_sync,
+)
 from app.account_resolver import resolve_bare_hive_account
 from app.rc_state import build_current_resource_credit_state
 from app.askhive_identity import (
@@ -708,6 +711,88 @@ def answer_question(
         }
 
     compound_intent = detect_compound_intent(message)
+
+    if (
+        compound_intent
+        == CompoundIntent.HIVE_RC_AND_WEB_COMPARISON
+    ):
+        try:
+            if progress_callback:
+                progress_callback(
+                    "retrieving",
+                    0,
+                    0,
+                )
+
+            protocol_result = _tool_agent.answer(
+                "How do Hive Resource Credits work?",
+                history=[],
+            )
+
+            web_question = (
+                "Research Ethereum's transaction fee and gas "
+                "model using official ethereum.org documentation. "
+                "Inspect the source material itself and explain "
+                "how transaction access is paid for."
+            )
+
+            web_result = run_web_graph_sync(
+                web_question,
+                progress=progress_callback,
+            )
+
+            answer = (
+                "## Hive protocol facts\n\n"
+                f"{protocol_result.answer}\n\n"
+                "## External blockchain research\n\n"
+                f"{web_result.answer}"
+            )
+
+            tools_used = list(
+                dict.fromkeys([
+                    *protocol_result.tools_used,
+                    *web_result.tools_used,
+                ])
+            )
+
+            append_session_turn(
+                session_id,
+                message,
+                answer,
+            )
+
+            if progress_id:
+                _progress_store.complete(progress_id)
+
+            return {
+                "status": "ok",
+                "grounded": True,
+                "retrieval_type": (
+                    "mixed_hive_web_evidence"
+                ),
+                "tools_used": tools_used,
+                "answer": answer,
+            }
+        except (
+            ToolAgentError,
+            AgentGraphSyncError,
+            WebSearchError,
+            ValueError,
+        ):
+            if progress_id:
+                _progress_store.fail(progress_id)
+
+            return {
+                "status": "error",
+                "grounded": False,
+                "retrieval_type": (
+                    "mixed_hive_web_evidence"
+                ),
+                "answer": (
+                    "Ask Hive could not complete that combined "
+                    "Hive and external research request right now."
+                ),
+            }
 
     if (
         compound_intent

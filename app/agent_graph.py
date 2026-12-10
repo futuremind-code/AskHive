@@ -77,6 +77,23 @@ def build_web_search_query(message: str) -> str:
             "Ollama release notes"
         )
 
+    is_ethereum_transaction_research = (
+        "ethereum" in normalized
+        and any(
+            term in normalized
+            for term in (
+                "transaction fee",
+                "transaction fees",
+                "gas model",
+                "transaction access",
+            )
+        )
+        and requires_deep_web_research(original)
+    )
+
+    if is_ethereum_transaction_research:
+        return "site:ethereum.org transaction fees gas"
+
     return original
 
 def requires_deep_web_research(message: str) -> bool:

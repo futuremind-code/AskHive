@@ -75,3 +75,50 @@ class CompoundIntentDetectionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MixedHiveWebIntentDetectionTests(unittest.TestCase):
+    def test_detects_rc_comparison_with_current_blockchain(self):
+        self.assertEqual(
+            detect_compound_intent(
+                "Compare Hive's Resource Credit model with how "
+                "another current blockchain handles transaction "
+                "access. Clearly separate Hive protocol facts "
+                "from external research."
+            ),
+            CompoundIntent.HIVE_RC_AND_WEB_COMPARISON,
+        )
+
+    def test_detects_rc_comparison_with_other_blockchain(self):
+        self.assertEqual(
+            detect_compound_intent(
+                "Compare Hive Resource Credits with another "
+                "blockchain's transaction access model."
+            ),
+            CompoundIntent.HIVE_RC_AND_WEB_COMPARISON,
+        )
+
+    def test_plain_rc_protocol_question_is_not_mixed(self):
+        self.assertIsNone(
+            detect_compound_intent(
+                "How do Hive Resource Credits work?"
+            )
+        )
+
+    def test_plain_blockchain_comparison_without_hive_rc_is_not_mixed(
+        self,
+    ):
+        self.assertIsNone(
+            detect_compound_intent(
+                "Compare how Ethereum and Solana handle "
+                "transaction fees."
+            )
+        )
+
+    def test_hive_rc_and_unrelated_and_question_is_not_mixed(self):
+        self.assertIsNone(
+            detect_compound_intent(
+                "How do Hive Resource Credits work, and "
+                "what is your favorite color?"
+            )
+        )

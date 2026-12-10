@@ -138,3 +138,150 @@ class CompoundIntentRouteTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MixedHiveWebExecutionTests(unittest.TestCase):
+    @patch("app.main.run_web_graph_sync")
+    @patch("app.main._tool_agent")
+    def test_rc_web_comparison_uses_protocol_and_deep_research(
+        self,
+        tool_agent,
+        web_graph,
+    ):
+        question = (
+            "Compare Hive's Resource Credit model with how "
+            "another current blockchain handles transaction "
+            "access. Clearly separate Hive protocol facts "
+            "from external research."
+        )
+
+        tool_agent.answer.return_value = ToolAgentResult(
+            answer=(
+                "Resource Credits regenerate over time "
+                "and are account-specific."
+            ),
+            grounded=True,
+            retrieval_type="protocol_evidence_contract",
+            tools_used=("get_hive_protocol_facts",),
+            account=None,
+        )
+
+        web_graph.return_value = ToolAgentResult(
+            answer=(
+                "Ethereum currently uses transaction fees. [1]\n\n"
+                "Sources:\n"
+                "[1] Official external source"
+            ),
+            grounded=True,
+            retrieval_type="web_search",
+            tools_used=(
+                "get_web_search",
+                "get_web_extract",
+            ),
+            account=None,
+        )
+
+        result = answer_question(question)
+
+        tool_agent.answer.assert_called_once_with(
+            "How do Hive Resource Credits work?",
+            history=[],
+        )
+
+        web_graph.assert_called_once()
+
+        web_question = web_graph.call_args.args[0]
+
+        self.assertIn(
+            "ethereum",
+            web_question.lower(),
+        )
+        self.assertIn(
+            "official ethereum.org documentation",
+            web_question.lower(),
+        )
+        self.assertNotIn(
+            "hive resource credit",
+            web_question.lower(),
+        )
+
+        self.assertEqual(result["status"], "ok")
+        self.assertTrue(result["grounded"])
+        self.assertEqual(
+            result["retrieval_type"],
+            "mixed_hive_web_evidence",
+        )
+
+        self.assertEqual(
+            result["tools_used"],
+            [
+                "get_hive_protocol_facts",
+                "get_web_search",
+                "get_web_extract",
+            ],
+        )
+
+        self.assertIn(
+            "## Hive protocol facts",
+            result["answer"],
+        )
+        self.assertIn(
+            "## External blockchain research",
+            result["answer"],
+        )
+        self.assertIn(
+            "Sources:",
+            result["answer"],
+        )
+
+    @patch("app.main.run_web_graph_sync")
+    @patch("app.main._tool_agent")
+    def test_plain_rc_protocol_question_does_not_use_web(
+        self,
+        tool_agent,
+        web_graph,
+    ):
+        tool_agent.answer.return_value = ToolAgentResult(
+            answer="Hive Resource Credit evidence.",
+            grounded=True,
+            retrieval_type="protocol_evidence_contract",
+            tools_used=("get_hive_protocol_facts",),
+            account=None,
+        )
+
+        result = answer_question(
+            "How do Hive Resource Credits work?"
+        )
+
+        web_graph.assert_not_called()
+
+        self.assertNotIn(
+            "get_web_search",
+            result.get("tools_used", []),
+        )
+
+    @patch("app.main.run_web_graph_sync")
+    def test_unrelated_blockchain_comparison_does_not_use_mixed_hive_path(
+        self,
+        web_graph,
+    ):
+        web_graph.return_value = ToolAgentResult(
+            answer="External comparison.\n\nSources:\n[1] Source",
+            grounded=True,
+            retrieval_type="web_search",
+            tools_used=(
+                "get_web_search",
+                "get_web_extract",
+            ),
+            account=None,
+        )
+
+        result = answer_question(
+            "Compare how Ethereum and Solana handle "
+            "transaction fees."
+        )
+
+        self.assertNotEqual(
+            result.get("retrieval_type"),
+            "mixed_hive_web_evidence",
+        )
