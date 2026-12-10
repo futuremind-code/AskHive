@@ -334,3 +334,57 @@ class ConversationAccountCandidateTests(unittest.TestCase):
                 "Why are people talking about Hive?"
             )
         )
+
+
+class RecentConversationAccountCandidateTests(unittest.TestCase):
+    def test_detects_account_talking_in_comments_with_hive_users(self):
+        from app.account_resolver import (
+            detect_bare_account_candidate,
+        )
+
+        self.assertEqual(
+            detect_bare_account_candidate(
+                "tell me some different things futuremind "
+                "is talking about in comments with other "
+                "hive users lately"
+            ),
+            "futuremind",
+        )
+
+    def test_detects_account_discussing_in_comments(self):
+        from app.account_resolver import (
+            detect_bare_account_candidate,
+        )
+
+        self.assertEqual(
+            detect_bare_account_candidate(
+                "What topics is futuremind discussing in "
+                "comments with other Hive users lately?"
+            ),
+            "futuremind",
+        )
+
+    def test_detects_account_recent_comment_conversations(self):
+        from app.account_resolver import (
+            detect_bare_account_candidate,
+        )
+
+        self.assertEqual(
+            detect_bare_account_candidate(
+                "Summarize futuremind's recent conversations "
+                "in comments on Hive."
+            ),
+            "futuremind",
+        )
+
+    def test_does_not_extract_comments_as_account(self):
+        from app.account_resolver import (
+            detect_bare_account_candidate,
+        )
+
+        self.assertIsNone(
+            detect_bare_account_candidate(
+                "What are people discussing in comments "
+                "with other Hive users lately?"
+            )
+        )

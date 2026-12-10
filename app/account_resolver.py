@@ -44,6 +44,36 @@ _PATTERNS = (
         re.IGNORECASE,
     ),
 
+    # Tell me things futuremind is talking about in comments.
+    re.compile(
+        rf"\b(?:tell|show|give)\s+me\s+"
+        rf"(?:some\s+)?(?:different\s+)?"
+        rf"(?:things|topics)\s+"
+        rf"({USERNAME})\s+is\s+"
+        rf"(?:talking\s+about|discussing)\s+"
+        rf"in\s+comments\b",
+        re.IGNORECASE,
+    ),
+
+    # What topics is futuremind discussing in comments?
+    re.compile(
+        rf"\bwhat\s+(?:topics|things)\s+is\s+"
+        rf"({USERNAME})\s+"
+        rf"(?:talking\s+about|discussing)\s+"
+        rf"in\s+comments\b",
+        re.IGNORECASE,
+    ),
+
+    # Summarize futuremind's recent conversations in comments.
+    re.compile(
+        rf"\bsummarize\s+"
+        rf"({USERNAME})['’]s\s+"
+        rf"(?:recent\s+)?"
+        rf"(?:conversations?|discussions?)\s+"
+        rf"in\s+comments\b",
+        re.IGNORECASE,
+    ),
+
     # What has futuremind been talking to people about on Hive?
     re.compile(
         rf"\bwhat\s+(?:are\s+some\s+things\s+)?"

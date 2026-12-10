@@ -10,6 +10,17 @@ class CommentThemeSummaryError(ValueError):
     """Raised when a comment-theme summary violates its evidence boundary."""
 
 
+_RECENT_COMMENT_THEME_PATTERN = re.compile(
+    r"\b(?:"
+    r"(?:talking\s+about|discussing)\s+in\s+comments|"
+    r"(?:topics|things).*"
+    r"(?:talking\s+about|discussing).*comments|"
+    r"(?:conversations?|discussions?)\s+in\s+comments"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
 _THEME_INTENT_PATTERNS = (
     re.compile(
         r"\btalking\s+to\s+people\s+about\b",
@@ -42,9 +53,12 @@ def is_comment_theme_summary_request(
     if not text:
         return False
 
-    return any(
-        pattern.search(text)
-        for pattern in _THEME_INTENT_PATTERNS
+    return bool(
+        _RECENT_COMMENT_THEME_PATTERN.search(text)
+        or any(
+            pattern.search(text)
+            for pattern in _THEME_INTENT_PATTERNS
+        )
     )
 
 

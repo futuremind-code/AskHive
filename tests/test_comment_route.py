@@ -635,3 +635,93 @@ class CommentThemeSummaryCorrectionTests(unittest.TestCase):
             result["answer"],
             "Deterministic bounded comment list.",
         )
+
+
+class RecentConversationThemeIntentTests(unittest.TestCase):
+    def test_exact_real_question_requests_comment_themes(self):
+        from app.comment_theme_summary import (
+            is_comment_theme_summary_request,
+        )
+
+        self.assertTrue(
+            is_comment_theme_summary_request(
+                "tell me some different things futuremind "
+                "is talking about in comments with other "
+                "hive users lately"
+            )
+        )
+
+    def test_discussing_in_comments_requests_themes(self):
+        from app.comment_theme_summary import (
+            is_comment_theme_summary_request,
+        )
+
+        self.assertTrue(
+            is_comment_theme_summary_request(
+                "What topics is futuremind discussing in "
+                "comments with other Hive users lately?"
+            )
+        )
+
+    @patch("app.main.run_web_graph_sync")
+    @patch("app.main.generate")
+    @patch("app.main.fetch_account_comments")
+    @patch("app.main.resolve_bare_hive_account")
+    def test_exact_real_question_never_uses_web(
+        self,
+        resolve_account,
+        fetch_comments,
+        generate,
+        web_graph,
+    ):
+        question = (
+            "tell me some different things futuremind "
+            "is talking about in comments with other "
+            "hive users lately"
+        )
+
+        resolve_account.return_value = "futuremind"
+        fetch_comments.return_value = {
+            "source": "Hive blockchain public API",
+            "retrieval_type": "account_comments",
+            "account": "futuremind",
+            "requested_comments": 20,
+            "retrieved_comments": 1,
+            "scope": "bounded_recent_sample",
+            "comments": [
+                {
+                    "body_excerpt": (
+                        "Discussing the Ask Hive project."
+                    ),
+                    "title": "RE: Ask Hive",
+                    "immediate_parent_author": "alice",
+                    "relationship": "nested_reply_to_comment",
+                    "url": "/askhive",
+                }
+            ],
+        }
+        generate.return_value = (
+            "Based on a bounded sample of 1 recent comment "
+            "retrieved from Hive's public API, @futuremind "
+            "recently discussed the Ask Hive project."
+        )
+
+        result = answer_question(question)
+
+        resolve_account.assert_called_once_with(question)
+        fetch_comments.assert_called_once_with(
+            "futuremind",
+            limit=20,
+        )
+        web_graph.assert_not_called()
+
+        self.assertEqual(result["status"], "ok")
+        self.assertTrue(result["grounded"])
+        self.assertEqual(
+            result["account"],
+            "futuremind",
+        )
+        self.assertEqual(
+            result["retrieval_type"],
+            "account_comment_themes",
+        )
