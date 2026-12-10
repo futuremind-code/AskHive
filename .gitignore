@@ -31,3 +31,6 @@ htmlcov/
 
 # Ask Hive runtime data
 runtime/
+
+# Generated benchmark run outputs
+benchmarks/results/*-latest.json
