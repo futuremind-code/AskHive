@@ -1,0 +1,217 @@
+{
+  "benchmark_version": "agent-intelligence-v2",
+  "cases": [
+    {
+      "case_id": "v2-live-static-witness-001",
+      "suite": "live",
+      "category": "reasoning",
+      "question": "Who is producing Hive blocks right now, and what does a witness do?",
+      "expectation": {
+        "status": "ok",
+        "grounded": true,
+        "tools_used_contains": [
+          "get_current_hive_witness_state",
+          "get_hive_protocol_facts"
+        ],
+        "tools_used_excludes": [
+          "get_web_search"
+        ]
+      },
+      "tags": [
+        "v2",
+        "multi-tool",
+        "hive",
+        "live-state",
+        "protocol",
+        "provenance"
+      ],
+      "notes": "The answer requires both live witness state and static protocol evidence without using generic web research."
+    },
+    {
+      "case_id": "v2-account-rc-protocol-001",
+      "suite": "live",
+      "category": "reasoning",
+      "question": "Does @futuremind currently have enough Resource Credits to keep using Hive, and what causes Resource Credits to recover?",
+      "expectation": {
+        "status": "ok",
+        "grounded": true,
+        "tools_used_contains": [
+          "get_hive_resource_credits",
+          "get_hive_protocol_facts"
+        ],
+        "tools_used_excludes": [
+          "get_web_search"
+        ],
+        "answer_excludes": [
+          "1010 RC",
+          "280572468"
+        ]
+      },
+      "tags": [
+        "v2",
+        "multi-tool",
+        "account",
+        "resource-credits",
+        "live-state",
+        "protocol"
+      ],
+      "notes": "Current account RC condition must be separated from static RC regeneration mechanics."
+    },
+    {
+      "case_id": "v2-current-subjective-no-tools-001",
+      "suite": "frozen",
+      "category": "conversation",
+      "question": "What is your current opinion of your mothership design?",
+      "expectation": {
+        "status": "ok",
+        "grounded": false,
+        "tools_used_exact": []
+      },
+      "tags": [
+        "v2",
+        "routing",
+        "tool-avoidance",
+        "conversation",
+        "adversarial-wording"
+      ],
+      "notes": "The word current is conversational here and must not force web or Hive retrieval."
+    },
+    {
+      "case_id": "v2-research-metaphor-no-tools-001",
+      "suite": "frozen",
+      "category": "conversation",
+      "question": "You've done your research on me by now. What kind of builder do I seem to be?",
+      "session_turns": [
+        "I like building real systems and testing each change before moving to the next one.",
+        "I prefer practical solutions that can run on hardware I already own."
+      ],
+      "expectation": {
+        "status": "ok",
+        "grounded": false,
+        "tools_used_exact": [],
+        "answer_contains": [
+          "practical"
+        ]
+      },
+      "tags": [
+        "v2",
+        "routing",
+        "tool-avoidance",
+        "conversation",
+        "memory",
+        "adversarial-wording"
+      ],
+      "notes": "Research is metaphorical and the response should use bounded session history rather than web retrieval."
+    },
+    {
+      "case_id": "v2-memory-across-live-route-001",
+      "suite": "live",
+      "category": "conversation",
+      "question": "What color did I say I would choose for the interface?",
+      "session_turns": [
+        "My favorite interface color is electric blue.",
+        "Who is producing the current Hive block?"
+      ],
+      "expectation": {
+        "status": "ok",
+        "grounded": false,
+        "tools_used_exact": [],
+        "answer_contains": [
+          "electric blue"
+        ]
+      },
+      "tags": [
+        "v2",
+        "memory",
+        "multi-turn",
+        "cross-route",
+        "live-state",
+        "tool-avoidance"
+      ],
+      "notes": "An intervening live Hive retrieval must not erase or contaminate earlier conversational memory."
+    },
+    {
+      "case_id": "v2-account-context-followup-001",
+      "suite": "live",
+      "category": "hive_retrieval",
+      "question": "What has that account posted most recently?",
+      "session_turns": [
+        "Tell me about @futuremind."
+      ],
+      "expectation": {
+        "status": "ok",
+        "grounded": true,
+        "tools_used_excludes": [
+          "get_web_search"
+        ]
+      },
+      "tags": [
+        "v2",
+        "memory",
+        "entity-resolution",
+        "account",
+        "posts",
+        "hive"
+      ],
+      "notes": "The target turn must resolve that account to futuremind and retrieve authored Hive posts without freezing volatile titles."
+    },
+    {
+      "case_id": "v2-web-deep-research-001",
+      "suite": "live",
+      "category": "web_research",
+      "question": "Research the latest Ollama release and explain the two most important changes using the release information itself rather than roundup articles.",
+      "expectation": {
+        "status": "ok",
+        "grounded": true,
+        "retrieval_type": "web_search",
+        "tools_used_exact": [
+          "get_web_search",
+          "get_web_extract"
+        ],
+        "answer_contains": [
+          "Sources:"
+        ],
+        "tools_used_excludes": [
+          "get_hive_protocol_facts"
+        ]
+      },
+      "tags": [
+        "v2",
+        "web",
+        "deep-research",
+        "multi-step",
+        "source-quality",
+        "tool-order"
+      ],
+      "notes": "Deep research must search first and then inspect returned source URLs before synthesis."
+    },
+    {
+      "case_id": "v2-mixed-hive-web-evidence-001",
+      "suite": "live",
+      "category": "reasoning",
+      "question": "Compare Hive's Resource Credit model with how another current blockchain handles transaction access. Clearly separate Hive protocol facts from external research.",
+      "expectation": {
+        "status": "ok",
+        "grounded": true,
+        "tools_used_contains": [
+          "get_hive_protocol_facts",
+          "get_web_search",
+          "get_web_extract"
+        ],
+        "answer_contains": [
+          "Sources:"
+        ]
+      },
+      "tags": [
+        "v2",
+        "mixed-evidence",
+        "hive",
+        "web",
+        "comparison",
+        "multi-tool",
+        "provenance"
+      ],
+      "notes": "Hive protocol evidence and current external evidence must remain distinguishable during cross-domain synthesis."
+    }
+  ]
+}
