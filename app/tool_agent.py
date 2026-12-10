@@ -630,10 +630,10 @@ def _detect_live_witness_list_request(
     message: str,
 ) -> bool:
     """
-    Detect requests for a list of Hive witnesses.
+    Detect high-confidence requests for a Hive witness list.
 
-    This is distinct from a request for the single witness
-    producing the current block.
+    General witness explanations and singular current-block-producer
+    questions deliberately remain on their existing routes.
     """
 
     if not isinstance(message, str):
@@ -654,24 +654,58 @@ def _detect_live_witness_list_request(
     if not has_witness_subject:
         return False
 
-    list_intent = any(
+    # Explicit list language is sufficient when the subject is
+    # witnesses. This covers "list the witnesses", "full witness
+    # list", "give me a list", and similar natural variations.
+    if "list" in normalized:
+        return True
+
+    # Explicit active/current plural witness requests describe the
+    # current witness set rather than a single block producer.
+    if any(
         phrase in normalized
         for phrase in (
-            "list of witnesses",
-            "list all of the hive witnesses",
-            "list all hive witnesses",
-            "all of the active hive witnesses",
-            "all active hive witnesses",
+            "active witnesses",
             "active hive witnesses",
             "current witnesses",
+            "current hive witnesses",
             "witnesses currently",
-            "witness rankings",
-            "witnesses and rankings",
         )
-    )
+    ):
+        return True
 
-    return list_intent
+    # "All" requires request/show framing so ordinary explanatory
+    # sentences containing the word do not become list requests.
+    if "all" in normalized:
+        all_request_terms = (
+            "show",
+            "give",
+            "see",
+            "who",
+            "what",
+            "which",
+        )
 
+        if any(
+            term in normalized
+            for term in all_request_terms
+        ):
+            return True
+
+    # A rankings request necessarily needs the witness set first,
+    # though the live state must not be presented as establishing
+    # ranking positions.
+    if any(
+        term in normalized
+        for term in (
+            "ranking",
+            "rankings",
+            "ranked",
+        )
+    ):
+        return True
+
+    return False
 
 def _render_live_witness_list(
     evidence: dict,

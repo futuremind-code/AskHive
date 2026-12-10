@@ -1700,3 +1700,137 @@ class LiveWitnessListIntentTests(unittest.TestCase):
             "does not establish ranking",
             result.answer.lower(),
         )
+
+
+class LiveWitnessListPhrasingTests(unittest.TestCase):
+    def test_full_list_of_witnesses(self):
+        from app.tool_agent import (
+            _detect_live_witness_list_request,
+        )
+
+        self.assertTrue(
+            _detect_live_witness_list_request(
+                "give me a full list of the witnesses"
+            )
+        )
+
+    def test_full_witness_list(self):
+        from app.tool_agent import (
+            _detect_live_witness_list_request,
+        )
+
+        self.assertTrue(
+            _detect_live_witness_list_request(
+                "give me the full witness list"
+            )
+        )
+
+    def test_show_witness_list(self):
+        from app.tool_agent import (
+            _detect_live_witness_list_request,
+        )
+
+        self.assertTrue(
+            _detect_live_witness_list_request(
+                "show me the witness list"
+            )
+        )
+
+    def test_show_all_hive_witnesses(self):
+        from app.tool_agent import (
+            _detect_live_witness_list_request,
+        )
+
+        self.assertTrue(
+            _detect_live_witness_list_request(
+                "show me all the Hive witnesses"
+            )
+        )
+
+    def test_can_i_see_all_witnesses(self):
+        from app.tool_agent import (
+            _detect_live_witness_list_request,
+        )
+
+        self.assertTrue(
+            _detect_live_witness_list_request(
+                "can I see all the witnesses?"
+            )
+        )
+
+    def test_what_are_all_hive_witnesses(self):
+        from app.tool_agent import (
+            _detect_live_witness_list_request,
+        )
+
+        self.assertTrue(
+            _detect_live_witness_list_request(
+                "what are all the Hive witnesses?"
+            )
+        )
+
+    def test_list_the_witnesses(self):
+        from app.tool_agent import (
+            _detect_live_witness_list_request,
+        )
+
+        self.assertTrue(
+            _detect_live_witness_list_request(
+                "list the witnesses"
+            )
+        )
+
+    def test_list_hive_witnesses(self):
+        from app.tool_agent import (
+            _detect_live_witness_list_request,
+        )
+
+        self.assertTrue(
+            _detect_live_witness_list_request(
+                "list Hive witnesses"
+            )
+        )
+
+    def test_general_witness_information_is_not_list(self):
+        from app.tool_agent import (
+            _detect_live_witness_list_request,
+        )
+
+        self.assertFalse(
+            _detect_live_witness_list_request(
+                "tell me about the Hive witnesses"
+            )
+        )
+
+    def test_witness_role_question_is_not_list(self):
+        from app.tool_agent import (
+            _detect_live_witness_list_request,
+        )
+
+        self.assertFalse(
+            _detect_live_witness_list_request(
+                "what do Hive witnesses do?"
+            )
+        )
+
+    def test_witness_voting_question_is_not_list(self):
+        from app.tool_agent import (
+            _detect_live_witness_list_request,
+        )
+
+        self.assertFalse(
+            _detect_live_witness_list_request(
+                "how does Hive witness voting work?"
+            )
+        )
+
+    def test_single_current_producer_is_not_list(self):
+        from app.tool_agent import (
+            _detect_live_witness_list_request,
+        )
+
+        self.assertFalse(
+            _detect_live_witness_list_request(
+                "who is the current Hive block producer?"
+            )
+        )

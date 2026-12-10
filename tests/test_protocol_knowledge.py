@@ -253,3 +253,148 @@ class ProtocolKnowledgeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProtocolSourceUrlSafetyTests(unittest.TestCase):
+    def test_all_protocol_source_urls_are_plain_https_urls(self):
+        left_angle = chr(60)
+        right_angle = chr(62)
+        expected_prefix = (
+            "https:"
+            + chr(47)
+            + chr(47)
+        )
+
+        for topic in list_hive_protocol_topics():
+            packet = get_hive_protocol_knowledge(
+                topic
+            )
+
+            for source_id, source in (
+                packet["sources"].items()
+            ):
+                with self.subTest(
+                    topic=topic,
+                    source_id=source_id,
+                ):
+                    url = source.get("url")
+
+                    self.assertIsInstance(
+                        url,
+                        str,
+                    )
+                    self.assertTrue(
+                        url.startswith(
+                            expected_prefix
+                        ),
+                    )
+                    self.assertNotIn(
+                        "href=",
+                        url,
+                    )
+                    self.assertNotIn(
+                        "class=",
+                        url,
+                    )
+                    self.assertNotIn(
+                        left_angle,
+                        url,
+                    )
+                    self.assertNotIn(
+                        right_angle,
+                        url,
+                    )
+
+
+
+class RenderedProtocolMarkdownTests(unittest.TestCase):
+    def test_witness_answer_is_clean_markdown(self):
+        answer = render_protocol_answer(
+            "witnesses",
+            ["P1", "P2", "P4", "P5"],
+            ["U1", "U7"],
+        )
+
+        # Expected Markdown structure.
+        self.assertIn(
+            "### Witnesses and consensus",
+            answer,
+        )
+        self.assertIn(
+            "### Block production",
+            answer,
+        )
+        self.assertIn(
+            "### Evidence boundaries",
+            answer,
+        )
+        self.assertIn(
+            "### Official sources",
+            answer,
+        )
+
+        # Evidence boundaries are Markdown bullets.
+        self.assertIn(
+            (
+                "- The evidence contract does not "
+                "establish that witnesses are "
+                "selected randomly."
+            ),
+            answer,
+        )
+        self.assertIn(
+            (
+                "- Current active witnesses and the "
+                "current schedule require live "
+                "blockchain state rather than "
+                "protocol evidence."
+            ),
+            answer,
+        )
+
+        # Source inventory uses Markdown links.
+        self.assertIn(
+            "- [S1] [Witness node](",
+            answer,
+        )
+        self.assertIn(
+            "- [S2] [Hive Blockchain](",
+            answer,
+        )
+
+        # Protocol claims retain source citations.
+        self.assertIn(
+            (
+                "Hive witnesses are also referred "
+                "to as block producers. [S1]"
+            ),
+            answer,
+        )
+        self.assertIn(
+            (
+                "Hive states that witnesses produce "
+                "blocks every three seconds. [S2]"
+            ),
+            answer,
+        )
+
+        # Raw HTML must never be required for presentation.
+        left_angle = chr(60)
+        right_angle = chr(62)
+
+        self.assertNotIn(
+            left_angle,
+            answer,
+        )
+        self.assertNotIn(
+            right_angle,
+            answer,
+        )
+        self.assertNotIn(
+            "href=",
+            answer,
+        )
+        self.assertNotIn(
+            "class=",
+            answer,
+        )
