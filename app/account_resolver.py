@@ -82,6 +82,13 @@ _PATTERNS = (
         re.IGNORECASE,
     ),
 
+    # What has futuremind been talking to people about on Hive?
+    re.compile(
+        rf"\bwhat\s+has\s+({USERNAME})\s+"
+        rf"been\s+talking\s+to\s+people\b",
+        re.IGNORECASE,
+    ),
+
     # What has futuremind been discussing with people on Hive?
     re.compile(
         rf"\bwhat\s+has\s+({USERNAME})\s+been\s+"
