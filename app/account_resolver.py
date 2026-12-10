@@ -44,6 +44,28 @@ _PATTERNS = (
         re.IGNORECASE,
     ),
 
+    # What has futuremind been talking to people about on Hive?
+    re.compile(
+        rf"\bwhat\s+(?:are\s+some\s+things\s+)?"
+        rf"({USERNAME})\s+has\s+been\s+"
+        rf"talking\s+to\s+people\b",
+        re.IGNORECASE,
+    ),
+
+    # What has futuremind been discussing with people on Hive?
+    re.compile(
+        rf"\bwhat\s+has\s+({USERNAME})\s+been\s+"
+        rf"discussing\s+with\s+people\b",
+        re.IGNORECASE,
+    ),
+
+    # What conversations has futuremind been having on Hive?
+    re.compile(
+        rf"\bwhat\s+conversations\s+has\s+"
+        rf"({USERNAME})\s+been\s+having\b",
+        re.IGNORECASE,
+    ),
+
     # What comments has futuremind made?
     re.compile(
         rf"\bwhat\s+(?:comments|replies)\s+"

@@ -282,3 +282,55 @@ class BareAccountVerificationTests(unittest.TestCase):
                 "How much RC does futuremind have?"
             )
         )
+
+
+class ConversationAccountCandidateTests(unittest.TestCase):
+    def test_detects_account_talking_to_people(self):
+        from app.account_resolver import (
+            detect_bare_account_candidate,
+        )
+
+        self.assertEqual(
+            detect_bare_account_candidate(
+                "What are some things futuremind has been "
+                "talking to people about on Hive?"
+            ),
+            "futuremind",
+        )
+
+    def test_detects_account_discussing_with_people(self):
+        from app.account_resolver import (
+            detect_bare_account_candidate,
+        )
+
+        self.assertEqual(
+            detect_bare_account_candidate(
+                "What has futuremind been discussing "
+                "with people on Hive?"
+            ),
+            "futuremind",
+        )
+
+    def test_detects_account_conversations(self):
+        from app.account_resolver import (
+            detect_bare_account_candidate,
+        )
+
+        self.assertEqual(
+            detect_bare_account_candidate(
+                "What conversations has futuremind "
+                "been having on Hive?"
+            ),
+            "futuremind",
+        )
+
+    def test_does_not_extract_hive_as_account(self):
+        from app.account_resolver import (
+            detect_bare_account_candidate,
+        )
+
+        self.assertIsNone(
+            detect_bare_account_candidate(
+                "Why are people talking about Hive?"
+            )
+        )

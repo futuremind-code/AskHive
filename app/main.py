@@ -23,6 +23,12 @@ from app.askhive_identity import (
 )
 from app.comment_search import fetch_account_comments
 from app.comment_presenter import present_recent_comments
+from app.comment_theme_summary import (
+    CommentThemeSummaryError,
+    build_comment_theme_evidence,
+    is_comment_theme_summary_request,
+    validate_comment_theme_summary,
+)
 from app.compound_intent import (
     CompoundIntent,
     detect_compound_intent,
@@ -442,12 +448,24 @@ def is_account_rc_state_request(message, username):
     return has_state_intent
 
 
+CONVERSATION_COMMENT_PATTERN = re.compile(
+    r"\b(?:"
+    r"talking\s+to\s+people|"
+    r"discussing\s+with\s+people|"
+    r"conversations?\s+has\b|"
+    r"been\s+having\s+conversations?"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
 def is_account_comment_request(message, username):
     if not username:
         return False
 
     return bool(
         COMMENT_SEARCH_PATTERN.search(message)
+        or CONVERSATION_COMMENT_PATTERN.search(message)
     )
 
 
@@ -1233,10 +1251,75 @@ def answer_question(
             evidence is not None
             and retrieval_type == "account_comments"
         ):
-            answer = present_recent_comments(
-                evidence,
-                limit=5,
-            )
+            result_retrieval_type = retrieval_type
+
+            if is_comment_theme_summary_request(message):
+                try:
+                    theme_evidence = (
+                        build_comment_theme_evidence(
+                            evidence
+                        )
+                    )
+
+                    answer = generate(
+                        message,
+                        evidence=theme_evidence,
+                        history=history,
+                    )
+
+                    try:
+                        answer = validate_comment_theme_summary(
+                            answer,
+                            evidence,
+                        )
+                    except CommentThemeSummaryError:
+                        required_opening = theme_evidence[
+                            "required_opening"
+                        ]
+
+                        correction_message = (
+                            f"{message}\n\n"
+                            "CORRECTION REQUIRED:\n"
+                            "Your previous summary violated the "
+                            "bounded-evidence response contract. "
+                            "Rewrite the answer using only the supplied "
+                            "comment excerpts. "
+                            f"{required_opening} "
+                            "Then provide a short list of recent themes "
+                            "directly supported by those excerpts. "
+                            "Do not describe the account's main, usual, "
+                            "permanent, or complete interests. "
+                            "Do not add an account-level personality or "
+                            "engagement conclusion."
+                        )
+
+                        answer = generate(
+                            correction_message,
+                            evidence=theme_evidence,
+                            history=[],
+                        )
+
+                        answer = validate_comment_theme_summary(
+                            answer,
+                            evidence,
+                        )
+
+                    result_retrieval_type = (
+                        "account_comment_themes"
+                    )
+                except (
+                    CommentThemeSummaryError,
+                    LLMError,
+                ):
+                    answer = present_recent_comments(
+                        evidence,
+                        limit=5,
+                    )
+            else:
+                answer = present_recent_comments(
+                    evidence,
+                    limit=5,
+                )
 
             append_session_turn(
                 session_id,
@@ -1248,7 +1331,7 @@ def answer_question(
                 "status": "ok",
                 "grounded": True,
                 "account": username,
-                "retrieval_type": retrieval_type,
+                "retrieval_type": result_retrieval_type,
                 "answer": answer,
             }
 
