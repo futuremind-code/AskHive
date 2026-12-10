@@ -98,6 +98,68 @@ class AgentGraphRoutingTests(unittest.TestCase):
             Route.WEB_SEARCH,
         )
 
+    def test_current_opinion_stays_conversational(self):
+        result = route_question(
+            "What is your current opinion of your mothership design?"
+        )
+
+        self.assertEqual(
+            result.route,
+            Route.CONVERSATION,
+        )
+
+    def test_current_preference_stays_conversational(self):
+        result = route_question(
+            "What is your current favorite part of this design?"
+        )
+
+        self.assertEqual(
+            result.route,
+            Route.CONVERSATION,
+        )
+
+    def test_metaphorical_research_stays_conversational(self):
+        result = route_question(
+            "You've done your research on me by now. "
+            "What kind of builder do I seem to be?"
+        )
+
+        self.assertEqual(
+            result.route,
+            Route.CONVERSATION,
+        )
+
+    def test_session_research_wording_stays_conversational(self):
+        result = route_question(
+            "Based on what you've researched about me here, "
+            "what do I seem to value?"
+        )
+
+        self.assertEqual(
+            result.route,
+            Route.CONVERSATION,
+        )
+
+    def test_explicit_research_request_still_routes_web(self):
+        result = route_question(
+            "Research the latest Ollama release."
+        )
+
+        self.assertEqual(
+            result.route,
+            Route.WEB_SEARCH,
+        )
+
+    def test_current_external_fact_still_routes_web(self):
+        result = route_question(
+            "What is the current Bitcoin block?"
+        )
+
+        self.assertEqual(
+            result.route,
+            Route.WEB_SEARCH,
+        )
+
     def test_empty_message_is_rejected(self):
         with self.assertRaises(ValueError):
             route_question("   ")

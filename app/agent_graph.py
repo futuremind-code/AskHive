@@ -48,6 +48,49 @@ def route_question(message: str) -> RouteDecision:
     if not text:
         raise ValueError("Message cannot be empty.")
 
+    normalized = " ".join(
+        text.lower().replace("-", " ").split()
+    )
+
+    # "Current" can describe a subjective conversational state rather
+    # than information that needs current external retrieval.
+    subjective_current = (
+        "current" in normalized
+        and any(
+            term in normalized
+            for term in (
+                "opinion",
+                "favorite",
+                "favourite",
+                "preference",
+                "prefer",
+            )
+        )
+    )
+
+    if subjective_current:
+        return RouteDecision(
+            route=Route.CONVERSATION,
+            reason="Subjective conversational request detected.",
+        )
+
+    # Retrospective references to research already done "on me" are
+    # conversational context, not instructions to perform new research.
+    personal_prior_research = any(
+        phrase in normalized
+        for phrase in (
+            "your research on me",
+            "research on me by now",
+            "researched about me here",
+        )
+    )
+
+    if personal_prior_research:
+        return RouteDecision(
+            route=Route.CONVERSATION,
+            reason="Prior conversational context detected.",
+        )
+
     if any(pattern.search(text) for pattern in HIVE_PATTERNS):
         return RouteDecision(
             route=Route.HIVE,

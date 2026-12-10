@@ -133,3 +133,61 @@ class GraphRouteInterceptionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ConversationalRetrievalAvoidanceTests(unittest.TestCase):
+    @patch("app.main.run_web_graph_sync")
+    @patch("app.main._tool_agent")
+    def test_current_subjective_question_avoids_web(
+        self,
+        tool_agent,
+        web_graph,
+    ):
+        tool_agent.answer.return_value = ToolAgentResult(
+            answer="Conversational opinion.",
+            grounded=False,
+            retrieval_type=None,
+            tools_used=(),
+            account=None,
+        )
+
+        result = answer_question(
+            "What is your current opinion of your mothership design?"
+        )
+
+        web_graph.assert_not_called()
+        tool_agent.answer.assert_called_once_with(
+            "What is your current opinion of your mothership design?",
+            history=[],
+        )
+
+        self.assertEqual(result["status"], "ok")
+        self.assertFalse(result["grounded"])
+        self.assertEqual(result["tools_used"], [])
+
+    @patch("app.main.run_web_graph_sync")
+    @patch("app.main._tool_agent")
+    def test_metaphorical_research_avoids_web(
+        self,
+        tool_agent,
+        web_graph,
+    ):
+        tool_agent.answer.return_value = ToolAgentResult(
+            answer="You seem practical and methodical.",
+            grounded=False,
+            retrieval_type=None,
+            tools_used=(),
+            account=None,
+        )
+
+        result = answer_question(
+            "You've done your research on me by now. "
+            "What kind of builder do I seem to be?"
+        )
+
+        web_graph.assert_not_called()
+        tool_agent.answer.assert_called_once()
+
+        self.assertEqual(result["status"], "ok")
+        self.assertFalse(result["grounded"])
+        self.assertEqual(result["tools_used"], [])
